@@ -249,7 +249,8 @@ pub(crate) async fn run_market<D: MarketDriver + ?Sized>(
     }
     // 进交易行之前若已有到期制作，先让位。这些任务往往是本轮前面账号执行期间新完成的，
     // 不在当前交易行桶队列里；不让位会在整个窗口内把制作台晾在一边。
-    if driver.latest_due_craft_at_ms().is_some() {
+    let due_craft_baseline_ms = driver.latest_due_craft_at_ms();
+    if due_craft_baseline_ms.is_some() {
         return yield_for_craft(driver, cancelled).await;
     }
     if let Err(error) = driver
@@ -265,29 +266,10 @@ pub(crate) async fn run_market<D: MarketDriver + ?Sized>(
         return stopped(error);
     }
 
-    // 入口点击与固定等待之后再取基线：这段时间本身可能有制作到期，算进基线才不会
-    // 在第一件商品后就误判成“新到期”。
-    let due_craft_baseline_ms = driver.latest_due_craft_at_ms();
     let mut completed_count = config.completed_count;
     let mut consecutive_failed_pages = 0u8;
     loop {
-        match run_market_atomic(driver, &config, Arc::clone(&cancelled)).await {
-            Ok(MarketAtomicResult::Purchased {
-                completed_count: persisted,
-            }) => {
-                completed_count = persisted;
-                consecutive_failed_pages = 0;
-            }
-            Ok(MarketAtomicResult::Returned) => consecutive_failed_pages = 0,
-            Ok(MarketAtomicResult::OcrFailedPage) => {
-                consecutive_failed_pages += 1;
-                if consecutive_failed_pages >= 3 {
-                    return MarketRunStop::PriceRecognitionFailed;
-                }
-            }
-            Err(error) => return stopped(error),
-        }
-
+        // 首次购买也检查入口点击、固定等待期间发生的停止与制作到期。
         if cancelled.load(std::sync::atomic::Ordering::SeqCst) {
             return MarketRunStop::EmergencyStopped;
         }
@@ -305,6 +287,23 @@ pub(crate) async fn run_market<D: MarketDriver + ?Sized>(
         // 每买一件就退出换号 -> 购买次数永远停在 1。
         if driver.latest_due_craft_at_ms() > due_craft_baseline_ms {
             return yield_for_craft(driver, Arc::clone(&cancelled)).await;
+        }
+
+        match run_market_atomic(driver, &config, Arc::clone(&cancelled)).await {
+            Ok(MarketAtomicResult::Purchased {
+                completed_count: persisted,
+            }) => {
+                completed_count = persisted;
+                consecutive_failed_pages = 0;
+            }
+            Ok(MarketAtomicResult::Returned) => consecutive_failed_pages = 0,
+            Ok(MarketAtomicResult::OcrFailedPage) => {
+                consecutive_failed_pages += 1;
+                if consecutive_failed_pages >= 3 {
+                    return MarketRunStop::PriceRecognitionFailed;
+                }
+            }
+            Err(error) => return stopped(error),
         }
     }
 }
@@ -342,6 +341,9 @@ mod tests {
         now_ms: AtomicI64,
         craft_at_ms: AtomicI64,
         pause: AtomicBool,
+        entry_click_elapsed_ms: i64,
+        boundary_after_delay: Boundary,
+        cancel_after_delay: bool,
         boundary_after_purchase: Boundary,
     }
 
@@ -360,6 +362,9 @@ mod tests {
                 now_ms: AtomicI64::new(1_000),
                 craft_at_ms: AtomicI64::new(-1),
                 pause: AtomicBool::new(false),
+                entry_click_elapsed_ms: 0,
+                boundary_after_delay: Boundary::None,
+                cancel_after_delay: false,
                 boundary_after_purchase: Boundary::None,
             }
         }
@@ -381,8 +386,8 @@ mod tests {
                 .collect()
         }
 
-        fn apply_boundary(&self) {
-            match self.boundary_after_purchase {
+        fn apply_boundary(&self, boundary: Boundary) {
+            match boundary {
                 Boundary::None => {}
                 Boundary::Pause => self.pause.store(true, Ordering::SeqCst),
                 Boundary::Close => self.minute.store(24 * 60, Ordering::SeqCst),
@@ -399,6 +404,10 @@ mod tests {
             _cancelled: Arc<AtomicBool>,
         ) -> Result<(), MarketRunError> {
             self.actions.lock().unwrap().push(format!("click:{key}"));
+            if key == "market.entry" {
+                self.now_ms
+                    .fetch_add(self.entry_click_elapsed_ms, Ordering::SeqCst);
+            }
             Ok(())
         }
 
@@ -426,9 +435,15 @@ mod tests {
 
         async fn delay(
             &self,
-            _duration: Duration,
-            _cancelled: Arc<AtomicBool>,
+            duration: Duration,
+            cancelled: Arc<AtomicBool>,
         ) -> Result<(), MarketRunError> {
+            self.now_ms
+                .fetch_add(duration.as_millis() as i64, Ordering::SeqCst);
+            self.apply_boundary(self.boundary_after_delay);
+            if self.cancel_after_delay {
+                cancelled.store(true, Ordering::SeqCst);
+            }
             Ok(())
         }
 
@@ -438,7 +453,7 @@ mod tests {
                 .lock()
                 .unwrap()
                 .push(format!("persist:{completed}"));
-            self.apply_boundary();
+            self.apply_boundary(self.boundary_after_purchase);
             Ok(completed)
         }
 
@@ -649,6 +664,81 @@ mod tests {
             driver.clicks().last().map(String::as_str),
             Some("click:game.specialOps")
         );
+    }
+
+    #[tokio::test]
+    async fn craft_due_during_entry_click_yields_before_buying() {
+        let driver = FakeDriver {
+            entry_click_elapsed_ms: 1_000,
+            ..FakeDriver::with_ocr(["100", "100", "100"])
+        };
+        driver.craft_at_ms.store(1_500, Ordering::SeqCst);
+
+        let stop = run_market(&driver, config(3), Arc::new(AtomicBool::new(false))).await;
+
+        assert_eq!(stop, MarketRunStop::YieldedForCraft);
+        assert_eq!(driver.completed.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            driver.clicks(),
+            ["click:market.entry", "click:game.specialOps"]
+        );
+    }
+
+    #[tokio::test]
+    async fn craft_due_during_entry_delay_yields_before_buying() {
+        let driver = FakeDriver::with_ocr(["100", "100", "100"]);
+        driver.craft_at_ms.store(1_500, Ordering::SeqCst);
+        let mut config = config(3);
+        config.entry_delay = Duration::from_millis(1_000);
+
+        let stop = run_market(&driver, config, Arc::new(AtomicBool::new(false))).await;
+
+        assert_eq!(stop, MarketRunStop::YieldedForCraft);
+        assert_eq!(driver.completed.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            driver.clicks(),
+            ["click:market.entry", "click:game.specialOps"]
+        );
+    }
+
+    #[tokio::test]
+    async fn future_craft_after_entry_does_not_interrupt_purchases() {
+        let driver = FakeDriver::with_ocr(["100", "100", "100"]);
+        driver.craft_at_ms.store(2_500, Ordering::SeqCst);
+        let mut config = config(3);
+        config.entry_delay = Duration::from_millis(1_000);
+
+        let stop = run_market(&driver, config, Arc::new(AtomicBool::new(false))).await;
+
+        assert_eq!(stop, MarketRunStop::Completed);
+        assert_eq!(driver.completed.load(Ordering::SeqCst), 3);
+        assert!(!driver
+            .clicks()
+            .contains(&"click:game.specialOps".to_string()));
+    }
+
+    #[tokio::test]
+    async fn entry_wait_stop_boundaries_take_priority_over_craft() {
+        for (boundary, cancel, expected) in [
+            (Boundary::None, true, MarketRunStop::EmergencyStopped),
+            (Boundary::Pause, false, MarketRunStop::PauseRequested),
+            (Boundary::Close, false, MarketRunStop::WindowClosed),
+        ] {
+            let driver = FakeDriver {
+                boundary_after_delay: boundary,
+                cancel_after_delay: cancel,
+                ..FakeDriver::with_ocr(["100", "100", "100"])
+            };
+            driver.craft_at_ms.store(1_500, Ordering::SeqCst);
+            let mut config = config(3);
+            config.entry_delay = Duration::from_millis(1_000);
+
+            let stop = run_market(&driver, config, Arc::new(AtomicBool::new(false))).await;
+
+            assert_eq!(stop, expected);
+            assert_eq!(driver.completed.load(Ordering::SeqCst), 0);
+            assert_eq!(driver.clicks(), ["click:market.entry"]);
+        }
     }
 
     #[tokio::test]

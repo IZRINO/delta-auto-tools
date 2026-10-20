@@ -45,11 +45,12 @@ export function useAutosave<TForm>(options: UseAutosaveOptions<TForm>): UseAutos
 
     useEffect(() => {
         return () => {
+            autosaveVersionRef.current += 1;
             if (saveTimeoutRef.current !== null) {
                 window.clearTimeout(saveTimeoutRef.current);
             }
         };
-    }, []);
+    }, [autosaveVersionRef]);
 
     // 保持回调 ref 最新，避免 useEffect 闭包过期
     useEffect(() => {
@@ -58,12 +59,12 @@ export function useAutosave<TForm>(options: UseAutosaveOptions<TForm>): UseAutos
     }, [onSave, onError]);
 
     useEffect(() => {
+        const nextVersion = autosaveVersionRef.current + 1;
+        autosaveVersionRef.current = nextVersion;
         if (disabled || !isDirty) {
             return;
         }
 
-        const nextVersion = autosaveVersionRef.current + 1;
-        autosaveVersionRef.current = nextVersion;
         const formSnapshot = form;
 
         saveTimeoutRef.current = window.setTimeout(() => {

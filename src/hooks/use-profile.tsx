@@ -5,6 +5,7 @@ import {
     useContext,
     useEffect,
     useMemo,
+    useRef,
     useState,
 } from "react";
 import {invokeLogged as invoke} from "@/lib/logging";
@@ -37,6 +38,8 @@ type ProfileContextValue = {
      * 当前工具页 unmount（清掉挂起的 autosave timer）→ remount（重新拉 bootstrap）。
      */
     reloadNonce: number;
+    /** 同步失效标记：不等待 React commit，阻止旧页保存跨配置重试。 */
+    settingsSessionRef: {readonly current: {generation: number; switching: boolean}};
     /** 当前正在切换的 Profile id；无切换时为 null。 */
     switchingProfileId: string | null;
     /** 新建一个全默认配置并立即切换过去。 */
@@ -66,7 +69,7 @@ type ProfileContextValue = {
      *
      * @returns 最新 settingsRevision
      */
-    refreshSettingsRevision: () => Promise<number>;
+    refreshSettingsRevision: (expectedProfileId?: string) => Promise<number>;
 };
 
 const ProfileContext = createContext<ProfileContextValue | null>(null);
@@ -97,6 +100,22 @@ export function ProfileProvider({children}: ProfileProviderProps) {
     const [error, setError] = useState<string | null>(null);
     const [reloadNonce, setReloadNonce] = useState(0);
     const [switchingProfileId, setSwitchingProfileId] = useState<string | null>(null);
+    const bootstrapRef = useRef<ProfileBootstrap | null>(null);
+    const settingsSessionRef = useRef({generation: 0, switching: false});
+
+    const applyBootstrap = useCallback((boot: ProfileBootstrap) => {
+        const previous = bootstrapRef.current;
+        if (previous && (boot.settingsRevision < previous.settingsRevision
+            || (boot.settingsRevision === previous.settingsRevision && boot.activeProfileId !== previous.activeProfileId))) {
+            return;
+        }
+        if (previous && boot.activeProfileId !== previous.activeProfileId) {
+            settingsSessionRef.current.generation += 1;
+            setReloadNonce((n) => n + 1);
+        }
+        bootstrapRef.current = boot;
+        setBootstrap(boot);
+    }, []);
 
     // 初始化：拉取 bootstrap
     useEffect(() => {
@@ -109,7 +128,7 @@ export function ProfileProvider({children}: ProfileProviderProps) {
         void invoke<ProfileBootstrap>("profile_get_bootstrap")
             .then((boot) => {
                 if (disposed) return;
-                setBootstrap(boot);
+                applyBootstrap(boot);
             })
             .catch((err: unknown) => {
                 if (!disposed) setError(String(err));
@@ -121,7 +140,7 @@ export function ProfileProvider({children}: ProfileProviderProps) {
         return () => {
             disposed = true;
         };
-    }, [isNativeShell]);
+    }, [isNativeShell, applyBootstrap]);
 
     // 监听 profile://changed 事件：其他窗口或后端推送的变更刷新列表
     useEffect(() => {
@@ -131,82 +150,97 @@ export function ProfileProvider({children}: ProfileProviderProps) {
 
         const unlisten = subscribeTauriEvent<ProfileBootstrap>(PROFILE_EVENTS.changed, (event) => {
             if (disposed) return;
-            setBootstrap(event.payload);
+            applyBootstrap(event.payload);
         });
 
         return () => {
             disposed = true;
             unlisten();
         };
-    }, [isNativeShell]);
+    }, [isNativeShell, applyBootstrap]);
 
     /** 切换后刷新本地 bootstrap + 自增 reloadNonce 触发工具页重挂载。 */
-    const refreshAfterSwitch = useCallback(async () => {
+    const refreshAfterSwitch = useCallback(async (generationBeforeSwitch: number) => {
         const boot = await invoke<ProfileBootstrap>("profile_get_bootstrap");
-        setBootstrap(boot);
-        setReloadNonce((n) => n + 1);
-    }, []);
+        applyBootstrap(boot);
+        // 相同 ID 的重新应用也必须换会话；身份事件已触发过重载时不重复处理。
+        if (settingsSessionRef.current.generation === generationBeforeSwitch) {
+            settingsSessionRef.current.generation += 1;
+            setReloadNonce((n) => n + 1);
+        }
+    }, [applyBootstrap]);
 
     const switchProfile = useCallback(
         async (id: string) => {
-            if (switchingProfileId) return;
+            if (settingsSessionRef.current.switching) return;
+            const generationBeforeSwitch = settingsSessionRef.current.generation;
+            settingsSessionRef.current.switching = true;
             setSwitchingProfileId(id);
             try {
                 await invoke("profile_apply", {id});
-                await refreshAfterSwitch();
+                await refreshAfterSwitch(generationBeforeSwitch);
             } catch (err: unknown) {
                 setError(String(err));
                 throw err;
             } finally {
+                settingsSessionRef.current.switching = false;
                 setSwitchingProfileId(null);
             }
         },
-        [refreshAfterSwitch, switchingProfileId],
+        [refreshAfterSwitch],
     );
 
     const renameProfile = useCallback(async (id: string, name: string) => {
         try {
             const boot = await invoke<ProfileBootstrap>("profile_rename", {id, name});
-            setBootstrap(boot);
+            applyBootstrap(boot);
         } catch (err: unknown) {
             setError(String(err));
             throw err;
         }
-    }, []);
+    }, [applyBootstrap]);
 
     const saveCurrentProfile = useCallback(
         async (name: string) => {
+            if (settingsSessionRef.current.switching) return;
+            const generationBeforeSwitch = settingsSessionRef.current.generation;
+            settingsSessionRef.current.switching = true;
             try {
                 await invoke<Profile>("profile_save_current", {name});
-                await refreshAfterSwitch();
+                await refreshAfterSwitch(generationBeforeSwitch);
             } catch (err: unknown) {
                 setError(String(err));
                 throw err;
+            } finally {
+                settingsSessionRef.current.switching = false;
             }
         },
         [refreshAfterSwitch],
     );
 
     const createDefaultProfile = useCallback(async () => {
+        if (settingsSessionRef.current.switching) return;
+        settingsSessionRef.current.switching = true;
         try {
             const boot = await invoke<ProfileBootstrap>("profile_create_default");
-            setBootstrap(boot);
-            setReloadNonce((n) => n + 1);
+            applyBootstrap(boot);
         } catch (err: unknown) {
             setError(String(err));
             throw err;
+        } finally {
+            settingsSessionRef.current.switching = false;
         }
-    }, []);
+    }, [applyBootstrap]);
 
     const deleteProfile = useCallback(async (id: string) => {
         try {
             const boot = await invoke<ProfileBootstrap>("profile_delete", {id});
-            setBootstrap(boot);
+            applyBootstrap(boot);
         } catch (err: unknown) {
             setError(String(err));
             throw err;
         }
-    }, []);
+    }, [applyBootstrap]);
 
     const exportProfile = useCallback(async (id: string) => {
         try {
@@ -220,12 +254,12 @@ export function ProfileProvider({children}: ProfileProviderProps) {
     const importProfile = useCallback(async (json: string) => {
         try {
             const boot = await invoke<ProfileBootstrap>("profile_import", {json});
-            setBootstrap(boot);
+            applyBootstrap(boot);
         } catch (err: unknown) {
             setError(String(err));
             throw err;
         }
-    }, []);
+    }, [applyBootstrap]);
 
     const exportProfileToPath = useCallback(async (id: string, path: string) => {
         try {
@@ -239,18 +273,22 @@ export function ProfileProvider({children}: ProfileProviderProps) {
     const importProfileFromPath = useCallback(async (path: string) => {
         try {
             const boot = await invoke<ProfileBootstrap>("profile_import_from_path", {path});
-            setBootstrap(boot);
+            applyBootstrap(boot);
         } catch (err: unknown) {
             setError(String(err));
             throw err;
         }
-    }, []);
+    }, [applyBootstrap]);
 
-    const refreshSettingsRevision = useCallback(async (): Promise<number> => {
+    const refreshSettingsRevision = useCallback(async (expectedProfileId?: string): Promise<number> => {
         const boot = await invoke<ProfileBootstrap>("profile_get_bootstrap");
-        setBootstrap(boot);
-        return boot.settingsRevision;
-    }, []);
+        applyBootstrap(boot);
+        const current = bootstrapRef.current!;
+        if (expectedProfileId !== undefined && current.activeProfileId !== expectedProfileId) {
+            throw new Error("配置已切换，保存已取消。");
+        }
+        return current.settingsRevision;
+    }, [applyBootstrap]);
 
     const activeProfile = useMemo(() => getActiveProfile(bootstrap), [bootstrap]);
     const activeProfileName = useMemo(() => getProfileDisplayName(bootstrap), [bootstrap]);
@@ -263,6 +301,7 @@ export function ProfileProvider({children}: ProfileProviderProps) {
             loading,
             error,
             reloadNonce,
+            settingsSessionRef,
             switchingProfileId,
             createDefaultProfile,
             switchProfile,

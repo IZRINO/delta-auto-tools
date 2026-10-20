@@ -6,6 +6,7 @@ import {ProfileSwitcher} from "@/components/app/profile-switcher";
 import {BLACKMARK_DOCK_GROUPS, type BlackmarkPaneId, type ToolId} from "@/components/app/tool-nav";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {useGlobalEnabled} from "@/hooks/use-global-enabled";
+import {useProfile} from "@/hooks/use-profile";
 import {useTheme} from "@/hooks/use-theme";
 import {cn} from "@/lib/utils";
 
@@ -19,6 +20,7 @@ type BlackmarkShellProps = {
 
 export function BlackmarkShell({activePane, children, onPaneChange}: BlackmarkShellProps) {
     const {globalEnabled, setGlobalEnabled} = useGlobalEnabled();
+    const {reloadNonce} = useProfile();
     const {uiScheme} = useTheme();
 
     return (
@@ -59,6 +61,7 @@ export function BlackmarkShell({activePane, children, onPaneChange}: BlackmarkSh
 
                 {/* 攻略子 WebView 是原生窗口，铺到窗口底会盖住 dock */}
                 <main
+                    key={`${reloadNonce}-${activePane}`}
                     className={cn(
                         "flex min-h-0 flex-1 flex-col focus:outline-none",
                         activePane === "strategy"

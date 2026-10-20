@@ -59,8 +59,8 @@ App.tsx 不使用路由库，通过 `useState<ToolId>` 切换工具页。主窗�
 - **Autosave**：表单变更后 debounce 400ms；`LatestSaveQueue` 保证每个工具最多一个 in-flight save，并只保留等待中的最新 snapshot
 
 共享 hooks 在 `src/hooks/` 中实现：
-- `useBootstrapForm`（`src/hooks/use-bootstrap-form.ts`）：管理 bootstrap + form 双状态、syncBootstrap、latest-wins save queue 与 Profile revision
-- `useAutosave`（`src/hooks/use-autosave.ts`）：debounce + versionRef 防陈旧覆盖 + 卸载清理
+- `useBootstrapForm`（`src/hooks/use-bootstrap-form.ts`）：管理 bootstrap + form 双状态、syncBootstrap、latest-wins save queue 与 Profile revision；保存绑定 Profile 身份和有效期，仅同配置有效请求可刷新 revision 重试。旧成功响应更新已保存基线，后续编辑保留并按需补存
+- `useAutosave`（`src/hooks/use-autosave.ts`）：debounce + versionRef 防陈旧覆盖 + 卸载清理；撤销回原值也使旧保存响应失效
 - `useHotkeyRecorder`（`src/hooks/use-hotkey-recorder.ts`）：热键录制循环
 - `useNativeShell`（`src/hooks/use-native-shell.ts`）：检测 `__TAURI_INTERNALS__`，浏览器预览模式禁用原生命令
 

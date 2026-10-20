@@ -1463,7 +1463,7 @@ fn build_profit_query_window(
     settings: &SpecialOpsSettings,
     now_ms: i64,
     settings_revision: u64,
-    active_round: bool,
+    active_run: Option<&LoginRunSnapshot>,
 ) -> Result<ProfitQueryWindow, String> {
     let day = local_day_and_minute(now_ms).0;
     let exchange_minute = daily_exchange_minutes(&settings.daily_exchange_time)
@@ -1483,7 +1483,7 @@ fn build_profit_query_window(
     Ok(ProfitQueryWindow {
         enabled: settings.profit_filter.enabled,
         paused: automation_paused(settings, now_ms),
-        active_round,
+        active_round: active_run.is_some_and(|snapshot| snapshot.run_kind == LoginRunKind::Round),
         day,
         settings_revision,
         now_ms,
@@ -1503,7 +1503,7 @@ fn profit_gate_for_round(
     if !settings.profit_filter.enabled {
         return Ok((AmmoProfitGate::Disabled, None, None));
     }
-    let window = build_profit_query_window(settings, now_ms, settings_revision, false)?;
+    let window = build_profit_query_window(settings, now_ms, settings_revision, None)?;
     let snapshot = profit_runtime.sync_window(window.clone())?;
     crate::log_info!(
         "special_ops::profit_gate",
@@ -3612,6 +3612,34 @@ struct FrozenAmmoRun {
     exchange_entry_delay_ms: u32,
 }
 
+fn round_ammo_targets(
+    frozen_targets: &[ammo_runtime::AmmoRunTarget],
+    requested_target_ids: &[String],
+    runtime_targets: &[AmmoTarget],
+    day: &str,
+) -> Vec<ammo_runtime::AmmoRunTarget> {
+    frozen_targets
+        .iter()
+        .filter(|target| requested_target_ids.iter().any(|id| id == &target.id))
+        .filter_map(|target| {
+            let state = runtime_targets.iter().find(|state| state.id == target.id)?;
+            let already_succeeded = state.last_success_day.as_deref() == Some(day);
+            let retry_count = if state.retry_day.as_deref() == Some(day) {
+                state.retry_count
+            } else {
+                0
+            };
+            (state.last_failure.is_none() && !already_succeeded && retry_count < 2).then(|| {
+                ammo_runtime::AmmoRunTarget {
+                    already_succeeded,
+                    retry_count,
+                    ..target.clone()
+                }
+            })
+        })
+        .collect()
+}
+
 fn freeze_ammo_run(
     settings: &SpecialOpsSettings,
     account_id: &str,
@@ -4358,9 +4386,7 @@ fn build_bootstrap_with_runtime(
         &settings,
         current_ms,
         settings_revision,
-        runtime
-            .snapshot()?
-            .is_some_and(|snapshot| snapshot.run_kind == LoginRunKind::Round),
+        runtime.snapshot()?.as_ref(),
     ) {
         Ok(window) => {
             let cutoff_day = (current_ms >= window.cutoff_at_ms).then(|| window.day.clone());
@@ -7647,7 +7673,35 @@ impl round_account::AccountSessionDriver for ProductionRoundDriver {
         .await
         .map_err(map_round_military_supply_entry_error)?;
 
-        if let Some(frozen) = frozen_account.ammo.as_ref() {
+        let day = local_day_and_minute(now_ms()).0;
+        let ammo_targets = if let Some(frozen) = frozen_account.ammo.as_ref() {
+            let settings = self.settings.lock().map_err(|_| {
+                round_runner::AccountRunError::system("ammo.runtimeState", "特勤处状态已损坏")
+            })?;
+            let account = settings
+                .accounts
+                .iter()
+                .find(|account| account.id == task.account_id)
+                .ok_or_else(|| {
+                    round_runner::AccountRunError::account(
+                        "ammo.runtimeState",
+                        "子弹兑换账号已不存在",
+                    )
+                })?;
+            round_ammo_targets(
+                &frozen.ammo_targets,
+                &task.ammo_target_ids,
+                &account.ammo_targets,
+                &day,
+            )
+        } else {
+            Vec::new()
+        };
+        if let Some(frozen) = frozen_account
+            .ammo
+            .as_ref()
+            .filter(|_| !ammo_targets.is_empty())
+        {
             let driver = ProductionAmmoDriver {
                 app: self.app.clone(),
                 settings: Arc::clone(&self.settings),
@@ -7655,7 +7709,7 @@ impl round_account::AccountSessionDriver for ProductionRoundDriver {
                 runtime: Arc::clone(&self.runtime),
                 run_id: self.run_id,
                 account_id: task.account_id.clone(),
-                day: frozen.day.clone(),
+                day,
                 game_executable_path: frozen.game_executable_path.clone(),
                 mouse_parking_region: frozen.mouse_parking_region.clone(),
                 targets: frozen.targets.clone(),
@@ -7680,7 +7734,7 @@ impl round_account::AccountSessionDriver for ProductionRoundDriver {
             }
             let result = ammo_runtime::run_ammo_targets(
                 &driver,
-                &frozen.ammo_targets,
+                &ammo_targets,
                 frozen.exchange_entry_delay_ms,
                 Arc::clone(&cancelled),
             )
@@ -9048,7 +9102,7 @@ async fn execute_cutoff_profit_query_action(app: &AppHandle) -> Result<(), Strin
         return Ok(());
     }
     let initial_window =
-        build_profit_query_window(&initial_settings, started_at_ms, initial_revision, false)?;
+        build_profit_query_window(&initial_settings, started_at_ms, initial_revision, None)?;
     if started_at_ms < initial_window.cutoff_at_ms {
         return Ok(());
     }
@@ -9092,7 +9146,7 @@ async fn execute_cutoff_profit_query_action(app: &AppHandle) -> Result<(), Strin
             (initial_settings, initial_revision)
         };
 
-    let window = build_profit_query_window(&settings, started_at_ms, settings_revision, false)?;
+    let window = build_profit_query_window(&settings, started_at_ms, settings_revision, None)?;
     let snapshot = profit_runtime.sync_window(window.clone())?;
     if snapshot
         .next_query_at_ms
@@ -9244,7 +9298,7 @@ async fn execute_profit_query_action(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
 
-    let window = build_profit_query_window(&settings, started_at_ms, settings_revision, false)?;
+    let window = build_profit_query_window(&settings, started_at_ms, settings_revision, None)?;
     let snapshot = profit_runtime.sync_window(window.clone())?;
     if started_at_ms >= window.cutoff_at_ms {
         return execute_cutoff_profit_query_action(app).await;
@@ -9304,7 +9358,7 @@ async fn execute_profit_query_action(app: &AppHandle) -> Result<(), String> {
                 .clone();
             let current_now_ms = now_ms();
             let current_window =
-                build_profit_query_window(&next, current_now_ms, settings_revision, false)?;
+                build_profit_query_window(&next, current_now_ms, settings_revision, None)?;
             let current_pending = collect_pending_profit_rules(&next, &current_window.day)
                 .into_iter()
                 .map(|rule| rule.id)
@@ -9389,11 +9443,17 @@ impl round_scheduler::SchedulerDriver for ProductionRoundSchedulerDriver {
         let settings_revision = coordinator.current_revision()?;
         let globally_enabled = global_automation_enabled(&self.app);
         let now = now_ms();
-        let active_run = state.login_runtime.snapshot()?.is_some();
+        let run_snapshot = state.login_runtime.snapshot()?;
+        let active_run = run_snapshot.is_some();
         let mut query_at_ms = None;
         let mut profit_snapshot = None;
         let gate = if settings.profit_filter.enabled {
-            let window = build_profit_query_window(&settings, now, settings_revision, active_run)?;
+            let window = build_profit_query_window(
+                &settings,
+                now,
+                settings_revision,
+                run_snapshot.as_ref(),
+            )?;
             let snapshot = state.profit_runtime.sync_window(window.clone())?;
             profit_snapshot = Some(snapshot.clone());
             if now >= window.cutoff_at_ms {
@@ -14509,6 +14569,119 @@ mod tests {
     }
 
     #[test]
+    fn audit_trials_do_not_latch_profit_active_round() {
+        let now = shanghai_test_ms("2026-10-20 10:00");
+        let settings = SpecialOpsSettings {
+            paused: false,
+            daily_exchange_time: "08:00".to_string(),
+            profit_filter: ProfitFilterSettings {
+                enabled: true,
+                cutoff_time: "20:00".to_string(),
+                ..ProfitFilterSettings::default()
+            },
+            ..SpecialOpsSettings::default()
+        };
+        for kind in [
+            LoginRunKind::Login,
+            LoginRunKind::Navigation,
+            LoginRunKind::Craft,
+            LoginRunKind::Ammo,
+            LoginRunKind::LimitedSupply,
+            LoginRunKind::Market,
+            LoginRunKind::StationWalkthrough,
+        ] {
+            let runtime = login_runtime::LoginRuntime::default();
+            let profit_runtime = ProfitQueryControl::default();
+            let initial = profit_runtime
+                .sync_window(build_profit_query_window(&settings, now, 1, None).unwrap())
+                .unwrap();
+            assert!(initial.next_query_at_ms.is_some());
+            let started = runtime
+                .try_start_kind("selected".to_string(), kind)
+                .unwrap();
+            let snapshot = runtime.snapshot().unwrap();
+            let during = profit_runtime
+                .sync_window(
+                    build_profit_query_window(&settings, now + 1, 1, snapshot.as_ref()).unwrap(),
+                )
+                .unwrap();
+            assert_eq!(
+                during.phase,
+                profit::runtime::ProfitRuntimePhase::WaitingNextQuery,
+                "试运行类型：{kind:?}"
+            );
+            runtime
+                .finish(started.run_id, LoginRunStatus::Succeeded, "试运行结束")
+                .unwrap();
+            let after = profit_runtime
+                .sync_window(
+                    build_profit_query_window(
+                        &settings,
+                        now + 2,
+                        2,
+                        runtime.snapshot().unwrap().as_ref(),
+                    )
+                    .unwrap(),
+                )
+                .unwrap();
+            assert_eq!(
+                after.phase,
+                profit::runtime::ProfitRuntimePhase::WaitingNextQuery
+            );
+            assert!(after.next_query_at_ms.is_some(), "试运行类型：{kind:?}");
+        }
+    }
+
+    #[test]
+    fn audit_real_round_keeps_profit_active_until_round_cleanup() {
+        let now = shanghai_test_ms("2026-10-20 10:00");
+        let settings = SpecialOpsSettings {
+            paused: false,
+            daily_exchange_time: "08:00".to_string(),
+            profit_filter: ProfitFilterSettings {
+                enabled: true,
+                cutoff_time: "20:00".to_string(),
+                ..ProfitFilterSettings::default()
+            },
+            ..SpecialOpsSettings::default()
+        };
+        let runtime = login_runtime::LoginRuntime::default();
+        let profit_runtime = ProfitQueryControl::default();
+        let started = runtime
+            .try_start_kind("selected".to_string(), LoginRunKind::Round)
+            .unwrap();
+        let active = profit_runtime
+            .sync_window(
+                build_profit_query_window(&settings, now, 1, runtime.snapshot().unwrap().as_ref())
+                    .unwrap(),
+            )
+            .unwrap();
+        assert_eq!(
+            active.phase,
+            profit::runtime::ProfitRuntimePhase::ActiveRound
+        );
+        runtime
+            .finish(started.run_id, LoginRunStatus::Succeeded, "轮次结束")
+            .unwrap();
+        let waiting_cleanup = profit_runtime
+            .sync_window(build_profit_query_window(&settings, now + 1, 2, None).unwrap())
+            .unwrap();
+        assert_eq!(
+            waiting_cleanup.phase,
+            profit::runtime::ProfitRuntimePhase::ActiveRound
+        );
+        profit_runtime.end_active_round("轮次已清理");
+        let resumed = profit_runtime
+            .sync_window(build_profit_query_window(&settings, now + 2, 2, None).unwrap())
+            .unwrap();
+        assert_eq!(
+            resumed.phase,
+            profit::runtime::ProfitRuntimePhase::WaitingNextQuery
+        );
+        assert!(resumed.next_query_at_ms.is_some());
+    }
+
+    #[test]
     fn legacy_bootstrap_defaults_missing_run_snapshot() {
         let mut value =
             serde_json::to_value(build_bootstrap(SpecialOpsSettings::default(), 7, 8)).unwrap();
@@ -18575,6 +18748,144 @@ mod tests {
         assert!(freeze_ammo_run(&fixture.settings, "selected", 0, None)
             .unwrap_err()
             .contains("ammo.seasonal"));
+    }
+
+    #[test]
+    fn audit_round_ammo_retry_obeys_current_task_subset() {
+        let mut fixture = LoginFixture::complete();
+        fixture.settings.default_business_config.ammo_targets = vec![
+            ammo_business_target("ammo-a", false, 0),
+            ammo_business_target("ammo-b", false, 1),
+            ammo_business_target("ammo-c", false, 2),
+        ];
+        fixture.settings.accounts[0].ammo_targets = ["ammo-a", "ammo-b", "ammo-c"]
+            .into_iter()
+            .map(ammo_runtime_target)
+            .collect();
+        fixture._reference_files = configure_required_execution_targets(&mut fixture.settings);
+        let frozen = freeze_ammo_run(
+            &fixture.settings,
+            "selected",
+            shanghai_test_ms("2026-10-20 10:00"),
+            None,
+        )
+        .unwrap();
+        let runtime_targets = &fixture.settings.accounts[0].ammo_targets;
+        let selected = round_ammo_targets(
+            &frozen.ammo_targets,
+            &[
+                "ammo-b".to_string(),
+                "ammo-a".to_string(),
+                "new".to_string(),
+            ],
+            runtime_targets,
+            "2026-10-20",
+        );
+
+        assert_eq!(
+            selected
+                .iter()
+                .map(|target| target.id.as_str())
+                .collect::<Vec<_>>(),
+            ["ammo-a", "ammo-b"]
+        );
+        assert_eq!(selected[0].click_point, frozen.ammo_targets[0].click_point);
+        assert_eq!(
+            selected[1].scroll_steps,
+            frozen.ammo_targets[1].scroll_steps
+        );
+        assert!(
+            round_ammo_targets(&frozen.ammo_targets, &[], runtime_targets, "2026-10-20",)
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn audit_round_ammo_retry_refreshes_latest_daily_runtime_state() {
+        let mut fixture = LoginFixture::complete();
+        let ids = [
+            "succeeded",
+            "exhausted",
+            "failed",
+            "remaining",
+            "next-day",
+            "removed",
+        ];
+        fixture.settings.default_business_config.ammo_targets = ids
+            .iter()
+            .enumerate()
+            .map(|(order, id)| ammo_business_target(id, false, order as u32))
+            .collect();
+        fixture.settings.accounts[0].ammo_targets = ids
+            .iter()
+            .map(|id| AmmoTarget {
+                last_success_day: (*id == "next-day").then(|| "2026-10-19".to_string()),
+                retry_day: Some("2026-10-19".to_string()),
+                retry_count: if *id == "next-day" { 2 } else { 0 },
+                ..ammo_runtime_target(id)
+            })
+            .collect();
+        fixture._reference_files = configure_required_execution_targets(&mut fixture.settings);
+        let frozen = freeze_ammo_run(
+            &fixture.settings,
+            "selected",
+            shanghai_test_ms("2026-10-19 10:00"),
+            None,
+        )
+        .unwrap();
+        let day = "2026-10-20";
+        apply_ammo_success(&mut fixture.settings, "selected", "succeeded", day).unwrap();
+        for _ in 0..2 {
+            apply_ammo_failure(
+                &mut fixture.settings,
+                "selected",
+                "exhausted",
+                day,
+                "ammo.purchase",
+                "购买未完成",
+                1,
+            )
+            .unwrap();
+        }
+        apply_ammo_failure(
+            &mut fixture.settings,
+            "selected",
+            "remaining",
+            day,
+            "ammo.purchase",
+            "购买未完成",
+            1,
+        )
+        .unwrap();
+        apply_ammo_isolated(
+            &mut fixture.settings,
+            "selected",
+            "failed",
+            "ammo.confirm",
+            "需要人工校正",
+            1,
+        )
+        .unwrap();
+        let runtime_targets = &mut fixture.settings.accounts[0].ammo_targets;
+        runtime_targets.retain(|target| target.id != "removed");
+        runtime_targets.push(ammo_runtime_target("new"));
+        let selected = round_ammo_targets(
+            &frozen.ammo_targets,
+            &ids.map(str::to_string),
+            runtime_targets,
+            day,
+        );
+
+        assert_eq!(
+            selected
+                .iter()
+                .map(|target| target.id.as_str())
+                .collect::<Vec<_>>(),
+            ["remaining", "next-day"]
+        );
+        assert_eq!(selected[0].retry_count, 1);
+        assert_eq!(selected[1].retry_count, 0);
+        assert!(!selected[1].already_succeeded);
     }
 
     #[test]

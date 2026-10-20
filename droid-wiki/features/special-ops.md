@@ -133,6 +133,8 @@
 
 截止前达到各自最低利润的规则可冻结进本轮；同一规则被多个 `Ready` 账号引用时，所有符合当天状态的目标一起进入轮次。未达标、规则未绑定、目标缺失或两站失败保持待执行，不增加游戏内 retry，不标记账号失败。到达截止时间时冻结当日剩余账号与子弹目标，执行一次固定最低总利润 10,000 的最终查询：低于阈值直接标记当天轮空；目标缺失、来源失败或利润无效在 5 分钟后补查一次，第二次仍失败则当天轮空；未绑定有效规则的目标直接轮空。截止达标结果按 `(accountId, targetId)` 放行，截止后新增目标不加入当日冻结范围。round 启动时消费同一 generation 的资格并记录 active targets；窗口、热键或 worker handoff 启动失败时立即撤销该 generation，禁止遗留 `ActiveRound`。撤销只解除 `ActiveRound` 占用：`consume_for_round` 把 `qualifiedRuleIds` 取到 `consumedRuleIds` 暂存，`rollback_failed_round_start` 将其原样放回并把 phase 转为 `WaitingNextQuery`，不清空当天资格。启动失败常见于操作提示窗加载超时，1 秒后就会重试同一到期动作；若把资格一并烧掉，重试时 gate 变空、全部子弹被滤出计划，日志表现为每个任务 `ammoTargetCount` 为 0，当天只执行制作后关闭游戏且再也不兑换。资格清空只发生在 `end_active_round`，即轮次真正结束之后，避免凭旧资格重复兑换。
 
+scheduler 对运行状态采用两种判定：任意试运行或正式轮次存在时，`active_run` 阻止并发查询和启动；只有 `LoginRunKind::Round` 才能作为利润窗口的 `active_round`。试运行不占用 `ActiveRound` 相位，结束后继续原查询节奏，不调用正式轮次的 `end_active_round` 清理资格。
+
 取消与清空是两套语义，不能混用：
 
 | 入口 | 内部 | 效果 |
@@ -174,6 +176,8 @@
 
 到期桶的 `scheduledAtMs` 取桶内最早完成时间，`freeze_round_run` 冻结制作配置时必须用 `scheduledAtMs.max(frozenNowMs)`：`select_due_craft_tasks` 按 `finishesAtMs <= frozenNowMs` 过滤，直接把桶的最早时间当过滤基准会丢掉同桶里完成更晚但同样已到期的制作台，桶被冻结阶段重新拆成一台一轮。未来桶必须保留自身计划时间才能通过过滤，因此只能取 `max` 而非固定用当前时间。
 
+补偿任务复用冻结业务配置时，执行范围以当前 `AccountRoundTask.ammo_target_ids` 为准。限时商品单独补偿的子弹子集为空，必须跳过子弹分支；不能重新执行原账号桶的全部冻结目标。实际执行前再核对当天成功记录、重试预算及人工失败，使用最新运行态，保留冻结的点击点和业务顺序。
+
 冻结缓存键 `FrozenRoundAccountKey = (String, i64, bool)`，第三位是「是否交易行桶」。交易行独立成桶后，同账号可以同时存在非交易行桶与交易行桶，而两者的 `scheduledAtMs` 都是分钟对齐的（子弹取每日兑换时间、交易行取窗口起点）；配成同一分钟时 `(accountId, scheduledAtMs)` 二元组完全相同 -> `collect()` 只留下后插入的交易行桶 -> 非交易行桶拿到 `craft: []` / `ammo: None` 的冻结配置，制作与子弹被静默跳过。
 
 每台生产成功后立即通过 `SettingsCoordinator::with_runtime_change` 保存实际开始时间和下一完成时间；每种子弹命中 `ammo.success` 后立即保存当天成功，后续失败不得回滚既有结果。登录与制作异常保存账号失败并阻断该账号后续调度；`craft.isolated` 保存账号 `Isolated` 且不覆盖当前制作台状态。子弹补齐、购买、确认或完成识别失败时保存当前 `ammoTargetId` 的 `AmmoTarget.lastFailure`；仓库空间不足对应的 `ammo.isolated` 同时把账号标记为 `Isolated`，其他目标和制作台随账号跳过。普通目标级兑换失败仍保持账号 `Ready`，当前账号本轮结束后切号；该目标后续被冻结，同账号制作和其他子弹仍可调度。普通兑换失败只增加当天 retry，不进入人工判定。账号选择成功后的游戏入口、启动按钮和游戏窗口等待也归入导航启动阶段；军需处 `ammo.department` / `ammo.tacticalDepartment` / `ammo.researchDepartment` 与交易行 `market.entry` 模板超时同样走该路径：首次 `TimedOut` 落 `lastFailure` 保持 `Ready` 并把账号插到剩余到期任务队尾（远期 lookahead 之前；append 到整队最后会让 last due 账号去 `wait_until` 未来制作，游戏已关掉，WeGame 不关、重试永不启动。同时记录 `log_info!` 日志「导航超时，账号任务已挪到队尾重试」，可在运行日志中区分「已挪队尾待重试」与「二次超时已持久化失败」），重试从登录流程重新开始；第二次同一问题仍超时才保存 `ManualCheckRequired`，制作台与子弹状态保持不变。跨轮次靠 `lastFailure` 识别同一问题，单账号不会无限重试。成功进入正常流程后清掉这次 `lastFailure`。账号列表扫描、账号复核、登录提交失败仍是登录失败，不重复提交密码。导航结果通过 `TimedOut` 与 `Paused` 类型分流，不依据错误消息文本猜测；`Paused` 及导航窗口、截图、输入、持久化和 runtime 资源故障保持系统级，持久化全局暂停并停止本轮。运行中点击暂停只登记请求，当前账号结束后保存暂停并停止切号。紧急停止立即释放输入；当前账号或制作台已发生输入时标记 `Uncertain`。
@@ -184,7 +188,7 @@
 
 scheduler 启动到期轮次失败分两类。poll 与 `freeze_round_run` 的过滤条件不完全一致（利润 gate、business config、运行态在两次读取之间可能变化），因此“当前没有到期特勤处任务”“当前没有到期制作或子弹任务”“处于暂停状态”“总开关已关闭”“试运行尚未完成清理”“配置保存已陈旧”属于正常竞态，只记 warn 并 `RetryAfter(30s)`，不暂停自动化；其余错误才全局暂停。空计划文案由常量 `EMPTY_ROUND_PLAN_ERROR` 同时供 `freeze_round_run` 抛出与分流列表匹配，禁止两处各写字面量：一旦漂移，利润达标当天的空计划竞态会被判成故障全局暂停，而暂停会停掉当天所有查询与轮次。暂停本身不再清 `qualifiedRuleIds`（`paused` 分支已改为只取消 in-flight 查询），但被误判暂停仍会让当天卡在原地，且 `pausedReason` 会写进一个用户看不懂的原因。所有自动暂停把原因写入 `SpecialOpsSettings.pausedReason`，页头以 warning alert 展示“自动化已暂停：{原因}”。用户手动切换暂停或继续都会清空该字段 -> UI 只在“不是我点的”时给出解释。`special_ops_save_settings` 强制沿用当前进程内的 `paused` 与 `pausedReason`，前端草稿不得回滚运行态；只有 `special_ops_set_paused` 与自动暂停路径能改这两个字段。
 
-`SettingsCoordinator::with_runtime_change` 在每次 runtime 写入（制作开始、子弹成功、账号失败等）时递增全局 revision，但不 emit `profile://changed`。其他工具（如 Rapidfire）的 autosave 携带的 `settingsRevision` 在特勤处运行期间可能因此变陈旧，提交时后端拒绝并返回「配置保存已陈旧」。前端 `useBootstrapForm` 捕获该错误后自动调用 `profile_get_bootstrap` 刷新最新 revision 并重试一次，失败计数不超过 1 次，整个过程对用户无感知。
+`SettingsCoordinator::with_runtime_change` 在每次 runtime 写入（制作开始、子弹成功、账号失败等）时递增全局 revision，但不 emit `profile://changed`。其他工具（如 Rapidfire）的 autosave 携带的 `settingsRevision` 在特勤处运行期间可能因此变陈旧，提交时后端拒绝并返回「配置保存已陈旧」。前端 `useBootstrapForm` 仅在保存任务仍有效、且刷新返回的 Profile 身份与发起保存时一致时，使用最新 revision 重试一次。切换配置、卸载或后续编辑已使任务失效时，旧 payload 不得借新 revision 重发。
 
 ## 当前边界
 
@@ -229,7 +233,7 @@ scheduler 启动到期轮次失败分两类。poll 与 `freeze_round_run` 的过
 
 当天的两个终态（`Completed` / `WindowClosed`）都只在 `completedCount >= purchaseCount` 时出栏，出栏条件对购买次数敏感：把次数从 1 调到 3，任务立刻回到任务栏继续买剩下 2 次，不需要一键恢复。planner 的 `market_purchase_due` 因此不再筛状态白名单，只看 `completedCount < purchaseCount`，与任务栏严格互补——planner 比任务栏严会出现「任务栏有任务、点继续却不执行」。例外：当天 `PriceRecognitionFailed` 若带未来 `priceRetryAtMs`，任务栏保留并把计划时间提到冷却点，planner 冷却期内跳过；冷却结束且窗口仍开则再到期。无冷却时间戳的旧存档视为可立刻重试。一键恢复清冷却并放回 `Pending`。`WindowClosed` 只在 `minute >= windowEndMinute` 时写入，而 `is_current` 蕴含窗口开着（`market_start_projections` 在 `minute >= end` 时只投影明天），所以能看见当天 `WindowClosed` 只有一种情形：窗口结束时间被人为延后，那正是应该继续买的场景。
 
-当前账号必须跑满配置购买次数才切换下一账号。交易行窗口内制作台优先：点 `market.entry` 之前若已有到期制作立即 `YieldedForCraft`。循环内每个原子流程结束后只让位给入口后**新**到期的制作：`MarketDriver::latest_due_craft_at_ms()` 在已到期制作里取最晚计划时间，与入口点击、固定等待之后取的基线比较。取 `max` 而非 `min` 是因为循环内要回答「有没有新制作到期」，`min` 会被陈旧任务永久钉住。循环内拿全量到期集合让位会把仍排在交易行后面的队列任务当成理由，每买一件就退出换号，购买次数永远停在 1。让位时点击 `game.specialOps`（交易行与大厅共用特勤处入口）进入四制作台；同账号保持会话，跨账号才关游戏切号。让位后仍按 `market_retry_task` 排在最后一个已到期制作之后，按已保存次数续跑。
+当前账号必须跑满配置购买次数才切换下一账号。交易行窗口内制作台优先：点 `market.entry` **之前**记录制作基线，若已有到期制作立即 `YieldedForCraft`。入口点击与固定等待结束后、首次购买前重新检查；等待期间到期的制作同样优先。循环在每次原子流程开始前检查紧急停止、暂停、窗口关闭、购买完成及新到期制作，已开始的原子流程保持完整执行。`MarketDriver::latest_due_craft_at_ms()` 在已到期制作里取最晚计划时间，与入口前基线比较。取 `max` 而非 `min` 是因为循环内要回答「有没有新制作到期」，`min` 会被陈旧任务永久钉住；不因同一旧任务反复中断购买。让位时点击 `game.specialOps`（交易行与大厅共用特勤处入口）进入四制作台；同账号保持会话，跨账号才关游戏切号。让位后仍按 `market_retry_task` 排在最后一个已到期制作之后，按已保存次数续跑。
 
 `market.price` OCR 或截图失败按本页未识别处理。连续三个商品页后本轮把该账号交易行插到剩余到期任务队尾重试一次（插在远期 lookahead 之前）。队尾补偿仍失败则写入 `priceRetryAtMs = now + 1h`，任务栏保留、`scheduledAtMs` 提到该时刻、planner 冷却期内跳过；冷却结束且窗口仍开则再开一轮，仍走「三页失败→队尾重试」，直到窗口结束。禁止升级成系统暂停。一键恢复清冷却并放回 `Pending`。旧存档只有 `PriceRecognitionFailed`、没有冷却时间戳的，视为冷却已过，允许立刻再跑。
 

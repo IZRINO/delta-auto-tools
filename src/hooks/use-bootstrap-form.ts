@@ -92,7 +92,19 @@ export function useBootstrapForm<TBootstrap extends { settings: Record<string, u
         useStartTransition: shouldUseStartTransition = false,
         beforeUpdateForm,
     } = options;
-    const {bootstrap: profileBootstrap, refreshSettingsRevision} = useProfile();
+    const {bootstrap: profileBootstrap, refreshSettingsRevision, settingsSessionRef} = useProfile();
+    const profileReady = profileBootstrap !== null;
+    const ownerGenerationRef = useRef(settingsSessionRef.current.generation);
+    const lifecycleRef = useRef({mounted: false, generation: 0});
+    const profileRef = useRef(profileBootstrap);
+    profileRef.current = profileBootstrap;
+    useEffect(() => {
+        lifecycleRef.current.mounted = true;
+        return () => {
+            lifecycleRef.current.mounted = false;
+            lifecycleRef.current.generation += 1;
+        };
+    }, []);
 
     // 稳定 spec 引用，避免页面级内联对象字面量导致无限循环（Issues #47/#48）
     const specRef = useRef(spec);
@@ -103,14 +115,15 @@ export function useBootstrapForm<TBootstrap extends { settings: Record<string, u
         settingsValue: TSettings;
         pendingVersion?: number;
         settingsRevision: number;
+        profileId: string;
+        lifecycle: number;
+        formSnapshot: TForm | null;
     }> | null>(null);
     saveQueueRef.current ??= new LatestSaveQueue();
     const [bootstrap, setBootstrap] = useState<TBootstrap | null>(null);
     const [form, setForm] = useState<TForm | null>(null);
     const formRef = useRef(form);
-    useEffect(() => {
-        formRef.current = form;
-    }, [form]);
+    formRef.current = form;
     const [loading, setLoading] = useState(isNativeShell && !skipInitialLoad);
     const [saving, setSaving] = useState(false);
     const [statusMessage, setStatusMessage] = useState(
@@ -152,18 +165,32 @@ export function useBootstrapForm<TBootstrap extends { settings: Record<string, u
     );
 
     const performSave = useCallback(
-        async ({settingsValue, pendingVersion, settingsRevision}: {
+        async ({settingsValue, pendingVersion, settingsRevision, profileId, lifecycle, formSnapshot}: {
             settingsValue: TSettings;
             pendingVersion?: number;
             settingsRevision: number;
+            profileId: string;
+            lifecycle: number;
+            formSnapshot: TForm | null;
         }) => {
-            const doInvoke = (revision: number) =>
-                invoke<TBootstrap>(specRef.current.saveSettingsCommand, {
+            const isMountedSession = () => lifecycleRef.current.mounted
+                && lifecycleRef.current.generation === lifecycle
+                && ownerGenerationRef.current === settingsSessionRef.current.generation;
+            const isCurrent = () => isMountedSession() && !settingsSessionRef.current.switching
+                && profileRef.current?.activeProfileId === profileId;
+            const assertCurrent = () => {
+                if (!isCurrent()) throw new Error("配置已切换或页面已关闭，保存已取消。");
+            };
+            const doInvoke = (revision: number) => {
+                assertCurrent();
+                return invoke<TBootstrap>(specRef.current.saveSettingsCommand, {
                     settingsValue,
                     settingsRevision: revision,
                 });
+            };
 
             try {
+                assertCurrent();
                 setSaving(true);
                 if (saveInProgressMessage) {
                     setStatusMessage(saveInProgressMessage);
@@ -176,29 +203,36 @@ export function useBootstrapForm<TBootstrap extends { settings: Record<string, u
                 } catch (firstError) {
                     const firstMsg = getErrorMessage(firstError);
                     if (firstMsg.includes("配置保存已陈旧")) {
-                        // 重新拉取最新 revision（不阻塞 UI，直接用返回值）
-                        const freshRevision = await refreshSettingsRevision();
+                        assertCurrent();
+                        if (isStaleSave(pendingVersion, autosaveVersionRef) || formRef.current !== formSnapshot) return;
+                        const freshRevision = await refreshSettingsRevision(profileId);
+                        if (isStaleSave(pendingVersion, autosaveVersionRef) || formRef.current !== formSnapshot) return;
                         next = await doInvoke(freshRevision);
                     } else {
                         throw firstError;
                     }
                 }
 
-                if (isStaleSave(pendingVersion, autosaveVersionRef)) {
-                    return;
-                }
+                assertCurrent();
+                const stale = isStaleSave(pendingVersion, autosaveVersionRef);
 
                 const msg = typeof saveSuccessMessage === "function"
                     ? saveSuccessMessage(next)
                     : saveSuccessMessage;
 
                 updateState(() => {
+                    // 已落盘的旧响应仍更新基线，让撤销到原值的表单触发补偿保存。
                     setBootstrap(next);
-                    setForm(specRef.current.settingsToForm(next.settings));
-                    setPageError(null);
-                    setStatusMessage(msg);
+                    if (!stale) {
+                        setForm((current) => current === formSnapshot
+                            ? specRef.current.settingsToForm(next.settings)
+                            : current);
+                        setPageError(null);
+                        setStatusMessage(msg);
+                    }
                 });
             } catch (error) {
+                if (!isCurrent()) throw error;
                 if (isStaleSave(pendingVersion, autosaveVersionRef)) {
                     return;
                 }
@@ -207,33 +241,41 @@ export function useBootstrapForm<TBootstrap extends { settings: Record<string, u
                 setStatusMessage(message);
                 throw error;
             } finally {
-                setSaving(false);
+                if (isMountedSession()) setSaving(false);
             }
         },
-        [autosaveVersionRef, refreshSettingsRevision, saveInProgressMessage, saveSuccessMessage, updateState],
+        [autosaveVersionRef, refreshSettingsRevision, settingsSessionRef, saveInProgressMessage, saveSuccessMessage, updateState],
     );
 
     // 手动保存与 autosave 共用 latest-wins queue，同一工具最多一个 in-flight 请求。
     const saveSettings = useCallback(
-        (settingsValue: TSettings, pendingVersion?: number) =>
-            saveQueueRef.current!.enqueue(
+        (settingsValue: TSettings, pendingVersion?: number) => {
+            if (!profileBootstrap) return Promise.reject(new Error("当前配置尚未就绪，请稍后重试。"));
+            return saveQueueRef.current!.enqueue(
                 {
                     settingsValue,
                     pendingVersion,
-                    settingsRevision: profileBootstrap?.settingsRevision ?? 0,
+                    settingsRevision: profileBootstrap.settingsRevision,
+                    profileId: profileBootstrap.activeProfileId,
+                    lifecycle: lifecycleRef.current.generation,
+                    formSnapshot: formRef.current,
                 },
                 performSave,
-            ),
-        [performSave, profileBootstrap?.settingsRevision],
+            );
+        },
+        [performSave, profileBootstrap],
     );
 
     // syncBootstrap
     const syncBootstrap = useCallback(
         async (opts: SyncBootstrapOptions = {}): Promise<TBootstrap> => {
+            const lifecycle = lifecycleRef.current.generation;
             const {syncMode, syncForm} = opts;
             const shouldSyncForm = syncMode === "full" || syncForm === true || formRef.current === null;
 
             const next = await invokeWithStartupRetry<TBootstrap>(specRef.current.getBootstrapCommand);
+            if (!lifecycleRef.current.mounted || lifecycle !== lifecycleRef.current.generation
+                || ownerGenerationRef.current !== settingsSessionRef.current.generation) return next;
 
             updateState(() => {
                 setBootstrap(next);
@@ -253,7 +295,7 @@ export function useBootstrapForm<TBootstrap extends { settings: Record<string, u
 
             return next;
         },
-        [formRef, updateState],
+        [formRef, settingsSessionRef, updateState],
     );
 
     // 初始加载 useEffect
@@ -268,6 +310,7 @@ export function useBootstrapForm<TBootstrap extends { settings: Record<string, u
             setStatusMessage(previewStatusMessage);
             return;
         }
+        if (!profileReady) return;
 
         let disposed = false;
 
@@ -296,7 +339,7 @@ export function useBootstrapForm<TBootstrap extends { settings: Record<string, u
         return () => {
             disposed = true;
         };
-    }, [isNativeShell, skipInitialLoad, syncBootstrap, previewStatusMessage, readyStatusMessage]);
+    }, [isNativeShell, skipInitialLoad, syncBootstrap, previewStatusMessage, readyStatusMessage, profileReady]);
 
     // 若工具事件先于初始 load 完成写入 bootstrap/form，兜底恢复加载状态与初始就绪文案。
     useEffect(() => {
@@ -329,7 +372,7 @@ export function useBootstrapForm<TBootstrap extends { settings: Record<string, u
         updateForm,
         saveSettings,
         syncBootstrap,
-        loading,
+        loading: loading || (isNativeShell && !profileBootstrap),
         saving,
         pageError,
         setPageError,

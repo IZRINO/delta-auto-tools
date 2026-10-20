@@ -44,7 +44,7 @@ src/components/app/
 | `emit_profile_changed` | `src-tauri/src/profile/mod.rs` | 写命令成功后 emit `profile://changed` 到 main 窗口 |
 | `snapshot_current_settings` | `src-tauri/src/profile/mod.rs` | 从各工具内存 State 读取当前 settings |
 | `ProfileProvider` | `src/hooks/use-profile.tsx` | React context：bootstrap、事件监听、`reloadNonce` |
-| `reloadNonce` | `src/hooks/use-profile.tsx` | 切换 profile 后递增，`App.tsx` 用作工具页容器 `key` |
+| `reloadNonce` | `src/hooks/use-profile.tsx` | 切换 profile 后递增，`BlackmarkShell` 与 `ConsoleShell` 用作工具页容器 `key` 的组成部分 |
 
 ## 工作原理
 
@@ -79,20 +79,27 @@ sequenceDiagram
     participant UI as ProfileSwitcher
     participant CTX as ProfileProvider
     participant RUST as profile_apply
-    participant APP as App.tsx
+    participant APP as BlackmarkShell / ConsoleShell
     UI->>CTX: switchProfile(id)
+    CTX->>CTX: 同步阻止旧保存任务发送与重试
     CTX->>RUST: invoke("profile_apply", {id})
     RUST-->>CTX: Ok(())
     CTX->>CTX: setReloadNonce(n+1)
     CTX-->>APP: reloadNonce 变化
-    APP->>APP: 工具页容器 key = reloadNonce
-    Note over APP: 卸载当前页（清除 autosave 定时器）
+    APP->>APP: 工具页容器 key 包含 reloadNonce
+    Note over APP: 卸载当前页（清定时器，使未发出保存失效）
     APP->>APP: 重新挂载（重新获取 bootstrap）
 ```
 
-`reloadNonce` 是关键集成点：`App.tsx` 将其用作工具页容器的 `key`。递增时 React 卸载当前页（清除 400ms autosave debounce 的 `setTimeout`），重新挂载新实例调用 `xxx_get_bootstrap` 加载新 profile 的 settings。
+`reloadNonce` 是关键集成点：黑标壳 `BlackmarkShell` 与战地壳 `ConsoleShell` 的工具页容器 `key` 都包含该值。递增时 React 卸载当前页（清除 400ms autosave debounce 的 `setTimeout`），重新挂载新实例调用 `xxx_get_bootstrap` 加载新 profile 的 settings。
 
 每个工具页的 `useBootstrapForm` 持有独立 `LatestSaveQueue`。保存进行中出现多次编辑时，中间 snapshot 被覆盖，只在当前请求结束后提交最新 snapshot；当前保存失败也不会阻断最新 snapshot。每个请求同时快照 `ProfileBootstrap.settingsRevision`；position/region overlay commit 也携带该窗口初始化时取得的 revision。后端 `SettingsCoordinator::with_revision` 在同一 guard 内完成磁盘写入、工具 runtime 更新和 active Profile snapshot 更新。Profile 切换通过 `with_profile_change` 使用同一 guard，成功后递增 revision；若切换已产生副作用后失败，同样递增 revision，防止旧页面覆盖部分应用后的现场。
+
+共享表单保存还绑定发起时的 Profile 身份与有效期。原生页面先等待 Profile 身份就绪，再加载工具表单。切换期间同步阻止旧请求发送与重试，不等待 React 下一次 render；切换成功后使旧会话失效。卸载后，排队请求不再发出，在途响应不再更新旧页面。陈旧 revision 只允许在同一 Profile 且任务仍有效时刷新重试一次，刷新返回的身份必须直接核验，不能拿另一个 Profile 的 revision 重发旧数据。A → B → A 同样不能复活 A 的旧请求。
+
+Profile 事件没有操作来源字段，重命名、导入、删除也会发送同一种事件。因此，事件处理按实际激活 ID 变化触发重载，不能仅凭 revision 增加判定配置已重新应用；元数据更新须保留未保存编辑。本窗口主动重新应用相同 ID 时，由成功返回路径明确失效旧会话并重载。低 revision 的迟到 bootstrap 不回滚当前身份。
+
+保存响应与用户编辑分别处理：任何新编辑，包括撤销回原值，都使旧响应失去替换表单的资格。若旧请求已成功落盘，仍更新保存基线，保留用户最新表单；两者不一致时自动补存最终值。例如 A → B 保存中 → 撤销为 A，B 的响应不会把界面改回 B，随后补存 A。
 
 `profile_apply` 和 `profile_create_default` 串行执行：后端使用 `apply_lock` 防止并发切换互相覆盖；前端 `switchingProfileId` 在切换期间禁用 ProfileSwitcher 操作，避免启动装载期重复触发。
 
@@ -120,7 +127,7 @@ Profile state 切换阶段只写文件、换内存状态、重启热键/watchers
 
 - `src-tauri/src/lib.rs`：`SettingsCoordinator` 与 `ProfileState` 在 `setup` 中共享同一个 `Arc`，Profile 命令注册到 `generate_handler![]`
 - `src-tauri/src/profile/apply.rs`：`apply_snapshot_to_tools` 依赖各工具的 `pub(crate)` 函数（`normalize_settings`、`restart_hotkey_listeners`、`emit_state`、`stop_all`）；窗口刷新通过 `schedule_display_windows_reconcile_from_profile`、`schedule_counter_windows_reconcile_from_profile`、`schedule_overlay_window_reconcile_from_profile` 后台调度
-- `src/App.tsx`：使用 `reloadNonce` 作为工具页容器 `key`
+- `src/components/app/blackmark-shell.tsx`、`src/components/app/console-shell.tsx`：使用包含 `reloadNonce` 的工具页容器 `key`
 - [主题引擎](theme-engine.md)：显式不参与 profile 快照
 
 ## 修改入口
@@ -128,7 +135,7 @@ Profile state 切换阶段只写文件、换内存状态、重启热键/watchers
 - 新增第 6 个工具到快照：在 `types.rs` 的 `ToolSettingsSnapshot` 添加字段（`#[serde(default)]`），更新 `snapshot_current_settings` 和 `build_default_snapshot`，在 `apply.rs` 添加 `apply_*_settings` 函数
 - 修改自动命名：编辑 `reserve_config_name`
 - 修改导入命名：编辑 `reserve_import_name`
-- 修改重载触发：编辑 `ProfileProvider.switchProfile` 和 `App.tsx` 中的 `key` 用法
+- 修改重载触发：编辑 `ProfileProvider` 的切换失效逻辑，以及两套壳组件中的 `key` 用法
 
 ## 关键源文件
 
