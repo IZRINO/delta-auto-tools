@@ -93,12 +93,8 @@ export function SpecialOpsBlackmarkView({
                     ? "继续"
                     : "暂停";
     const copy = paused
-        ? next
-            ? `调度已暂停。下一件是${timelineTaskLabel(next)}，然后按任务栏顺序执行。`
-            : "调度已暂停。配好账号后点继续，到期项会出现在这里。"
-        : next
-            ? `正在值班。下一件是${timelineTaskLabel(next)}。`
-            : "正在值班。未来 24 小时暂无任务。";
+        ? next ? `已暂停。下一项：${timelineTaskLabel(next)}` : "已暂停"
+        : next ? `运行中。下一项：${timelineTaskLabel(next)}` : "运行中";
 
     return (
         <BlackmarkPage
@@ -155,17 +151,14 @@ export function SpecialOpsBlackmarkView({
             ) : null}
 
             <section className="px-8 py-8">
-                <h2 className="text-xl font-bold tracking-tight uppercase">24 小时时间轴</h2>
-                <p className="bm-muted mt-2 max-w-[60ch] text-sm font-light">
-                    到期按账号分桶，交易行排最后。失败行左侧交叉切口。单项判定在行内。
-                </p>
+                <h2 className="text-xl font-bold tracking-tight uppercase">任务</h2>
                 {bootstrap.settings.accounts.length === 0 ? (
                     <div className="mt-4">
-                        <p className="bm-copy text-sm font-light">加一个 QQ 账号，选好 WeGame 和游戏，再框选点击点。</p>
+                        <p className="bm-copy text-sm font-light">添加 QQ 账号，选好 WeGame 与游戏路径，再校准点击点。</p>
                         <button className="bm-btn mt-4" onClick={onAddAccount} type="button">添加账号</button>
                     </div>
                 ) : tasks.length === 0 ? (
-                    <p className="bm-copy mt-4 text-sm font-light">未来 24 小时暂无任务。点继续后，到期项会出现在这里。</p>
+                    <p className="bm-copy mt-4 text-sm font-light">未来 24 小时暂无任务</p>
                 ) : (
                     <div className="bm-table-shell bm-table-compact mt-4 max-h-[min(36rem,70vh)] overflow-auto">
                         <table className="bm-table">
@@ -231,12 +224,7 @@ export function SpecialOpsBlackmarkView({
 
             <section className="px-8 py-6">
                 <div className="flex flex-wrap items-end justify-between gap-4">
-                    <div>
-                        <h2 className="text-xl font-bold tracking-tight uppercase">账号</h2>
-                        <p className="bm-muted mt-2 max-w-[60ch] text-sm font-light">
-                            已人工检查与一键恢复在本页第一击，失败原因写在按钮旁。
-                        </p>
-                    </div>
+                    <h2 className="text-xl font-bold tracking-tight uppercase">账号</h2>
                     <button
                         className="bm-btn-ghost"
                         disabled={!bootstrap.settings.accounts.some((account) => accountRestorable(account, currentDay)) || !isNativeShell}
@@ -287,7 +275,7 @@ export function SpecialOpsBlackmarkView({
                                             </button>
                                         </div>
                                         {accountActionError?.accountId === account.id ? (
-                                            <div className="bm-muted mt-2 text-xs">{accountActionError.message}</div>
+                                            <div className="mt-2 text-xs text-error" role="alert">{accountActionError.message}</div>
                                         ) : null}
                                     </td>
                                 </tr>
@@ -299,10 +287,7 @@ export function SpecialOpsBlackmarkView({
             </section>
 
             <section className="px-8 pt-4 pb-4">
-                <h2 className="text-xl font-bold tracking-tight uppercase">配置</h2>
-                <p className="bm-muted mt-2 mb-4 max-w-[60ch] text-sm font-light">
-                    校准、利润、限时与交易行仍在本页，不拆子页。
-                </p>
+                <h2 className="mb-4 text-xl font-bold tracking-tight uppercase">配置</h2>
                 {children}
             </section>
         </BlackmarkPage>
@@ -331,16 +316,16 @@ function buildSpecs(
         remaining,
         remainingLabel,
         next: next ? timelineTaskLabel(next) : "无",
-        nextLabel: next ? `下一任务 · ${timelineDelayMinutes(next, nowMs)} 分钟` : "下一任务",
+        nextLabel: next ? `下一任务 · ${timelineDelayMinutes(next, nowMs)} 分钟后` : "下一任务",
         enabled,
         check: checkAccount
             ? accountStatusLabels[checkAccount.status]
             : hasAccounts
-                ? "就绪"
+                ? "正常"
                 : "无账号",
         checkLabel: checkAccount
-            ? `账号 ${checkAccount.qqAccount || checkAccount.id} 需检查`
-            : "人工检查",
+            ? `账号 ${checkAccount.qqAccount || checkAccount.id}`
+            : "账号状态",
         checkWarning: Boolean(checkAccount),
     };
 }

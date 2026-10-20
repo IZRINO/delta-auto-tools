@@ -66,23 +66,13 @@ type ToolPageFrameProps = {
     className?: string;
 };
 
-const BLACKMARK_COPY: Record<string, string> = {
-    计时器: "局内倒计时。显示窗叠在游戏画面上，不跟主窗口换皮。",
-    计数器: "局内计数。显示窗叠在游戏画面上，不跟主窗口换皮。",
-    连发器: "按住连发。显示窗叠在游戏画面上，不跟主窗口换皮。",
-    识别触发: "区域匹配、识色或热键触发效果。",
-    息屏: "只挡画面。识别截图、键鼠和 Alt+Tab 照常。",
-    摩斯: "截屏解码摩斯并自动输入。",
-    收藏夹: "从计时器、计数器、连发器星标收进来的卡片。",
-};
-
 export function ToolPageFrame({actions, children, className, copy, error, specs, title}: ToolPageFrameProps) {
     const {uiWorld} = useTheme();
     if (uiWorld === "blackmark") {
         return (
             <BlackmarkPage
                 actions={actions}
-                copy={copy ?? BLACKMARK_COPY[title]}
+                copy={copy}
                 specs={specs}
                 title={title === "收藏夹" ? "收藏" : title}
             >
@@ -280,14 +270,14 @@ export function MasterSwitchCard({
                                  }: MasterSwitchCardProps) {
     return (
         <TacticalCard className={cn("col-span-12", className)}>
-            <SectionHeader title="总开关"/>
-            <CardBody>
-                <ControlTile className="flex items-center gap-3">
-                    <Switch aria-label={ariaLabel} checked={checked} disabled={disabled}
-                            onCheckedChange={onCheckedChange}/>
-                    {typeof label === "string" ? <p className="text-sm font-medium">{label}</p> : label}
-                </ControlTile>
-            </CardBody>
+            <div className="flex items-center justify-between gap-3 px-4 py-3">
+                <div className="flex min-w-0 items-baseline gap-3">
+                    <h2 className="text-base font-semibold">总开关</h2>
+                    {typeof label === "string" ? <span className="text-sm text-base-content/60">{label}</span> : label}
+                </div>
+                <Switch aria-label={ariaLabel} checked={checked} disabled={disabled}
+                        onCheckedChange={onCheckedChange}/>
+            </div>
         </TacticalCard>
     );
 }
@@ -480,7 +470,7 @@ export function FieldUnit({
 type EmptyStateProps = {
     icon?: ReactNode;
     title: string;
-    description: ReactNode;
+    description?: ReactNode;
     action?: ReactNode;
     className?: string;
 };
@@ -491,7 +481,7 @@ export function EmptyState({action, className, description, icon, title}: EmptyS
             className={cn("flex flex-col items-center justify-center rounded-box border border-dashed border-base-300 bg-base-200 px-6 py-12 text-center", className)}>
             {icon ? <div className="mb-4 flex size-12 items-center justify-center rounded-field bg-base-100 text-base-content">{icon}</div> : null}
             <h3 className="text-lg font-semibold text-base-content">{title}</h3>
-            <p className="mt-2 max-w-[48ch] text-sm text-base-content/60">{description}</p>
+            {description ? <p className="mt-2 max-w-[48ch] text-sm text-base-content/60">{description}</p> : null}
             {action ? <div className="mt-6">{action}</div> : null}
         </div>
     );
@@ -641,10 +631,7 @@ export function PagePreviewBanner({className}: { className?: string }) {
             variant="destructive"
             className={cn("alert-warning", className)}
         >
-            <AlertTitle>浏览器预览模式</AlertTitle>
-            <AlertDescription>
-                当前处于浏览器预览模式，所有 Tauri 原生命令已被禁用。如需使用完整功能，请在桌面端运行。
-            </AlertDescription>
+            <AlertDescription>浏览器预览，原生功能不可用</AlertDescription>
         </Alert>
     );
 }
@@ -686,14 +673,14 @@ export function AddCardButton({className, description, disabled, onClick, title}
     return (
         <button
             className={cn(
-                "group flex min-h-24 flex-col items-center justify-center rounded-box border border-dashed border-base-300 bg-base-200 p-4 text-center transition-colors hover:bg-base-100 focus:outline-none focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50",
+                "group flex min-h-24 flex-col items-center justify-center rounded-box border border-dashed border-base-300 bg-base-200 p-4 text-center transition-[background-color,border-color,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-base-content/40 hover:bg-base-100 active:scale-[0.99] focus:outline-none focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none",
                 className,
             )}
             disabled={disabled}
             onClick={onClick}
             type="button"
         >
-            <RiAddLine className="size-6 text-base-content/60"/>
+            <RiAddLine className="size-6 text-base-content/60 transition-transform duration-200 group-hover:rotate-90 motion-reduce:transition-none" aria-hidden="true"/>
             <span className="mt-2 text-sm font-semibold text-base-content">{title}</span>
             {description ? (
                 <span className="mt-1 max-w-56 text-sm leading-relaxed text-base-content/60">{description}</span>

@@ -50,7 +50,7 @@ export function SyncGroupSection({
                             aria-label="分组名称"
                         />
                     )}
-                    description={`${targetLabel}分组 · ${group.enabled ? "已启用" : "已关闭"} · ${effectiveCount(group.id)} 张有效卡片`}
+                    description={`${effectiveCount(group.id)} 张卡片`}
                     headerActions={(
                         <>
                             <Switch

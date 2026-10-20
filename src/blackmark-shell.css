@@ -119,7 +119,7 @@ html[data-ui-world="blackmark"][data-scheme="day"] {
     --bm-glint-a: rgb(0 102 177 / 0.08);
     --bm-glint-b: rgb(255 255 255 / 0.28);
     --bm-glint-c: rgb(226 39 24 / 0.07);
-    --bm-mark: rgb(17 17 17 / 0.06);
+    --bm-mark: rgb(17 17 17 / 0.035);
 }
 
 .bm-stage::before,
@@ -180,8 +180,22 @@ html[data-ui-world="blackmark"][data-scheme="day"] {
     .bm-title,
     .bm-stripe-draw,
     .bm-spec,
+    .bm-alert,
     .bm-watermark {
         animation: none;
+    }
+
+    .bm-dock.dock > *,
+    .bm-dock.dock .dock-label,
+    .bm-table tbody tr {
+        transition: none;
+    }
+
+    .bm-btn:active,
+    .bm-btn-ghost:active,
+    .bm-scheme-card:active,
+    .bm-dock.dock > button:active {
+        transform: none;
     }
 }
 
@@ -227,8 +241,18 @@ html[data-ui-world="blackmark"][data-scheme="day"] {
     transition:
         color 180ms var(--ease-out),
         background-color 180ms var(--ease-out),
-        width 220ms var(--ease-out),
-        padding 220ms var(--ease-out);
+        width 260ms var(--ease-out),
+        padding 260ms var(--ease-out),
+        transform 140ms var(--ease-out);
+}
+
+.bm-dock.dock > button:active {
+    transform: scale(0.94);
+}
+
+.bm-dock.dock > button:focus-visible {
+    outline: 2px solid var(--bm-ink);
+    outline-offset: -2px;
 }
 
 .bm-dock.dock > *::after {
@@ -265,7 +289,7 @@ html[data-ui-world="blackmark"][data-scheme="day"] {
     letter-spacing: 0.14em;
     text-transform: uppercase;
     line-height: 1;
-    transition: max-width 220ms var(--ease-out), opacity 160ms var(--ease-out);
+    transition: max-width 260ms var(--ease-out), opacity 200ms var(--ease-out) 60ms;
 }
 
 .bm-dock.dock .dock-active {
@@ -499,9 +523,27 @@ html[data-ui-world="blackmark"] .toggle[aria-checked="true"] {
     transition: border-color 160ms var(--ease-out), color 160ms var(--ease-out);
 }
 
-.bm-btn-ghost:hover {
+.bm-btn-ghost:hover:not(:disabled),
+.bm-btn-ghost:focus-visible {
     border-color: var(--bm-ink);
     color: var(--bm-ink);
+    outline: none;
+}
+
+.bm-btn-ghost:focus-visible {
+    outline: 2px solid var(--bm-ink);
+    outline-offset: 3px;
+}
+
+.bm-btn-ghost:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.bm-btn:active:not(:disabled),
+.bm-btn-ghost:active:not(:disabled),
+.bm-scheme-card:active {
+    transform: translateY(1px);
 }
 
 .bm-spec-grid {
@@ -587,6 +629,21 @@ html[data-ui-world="blackmark"] .toggle[aria-checked="true"] {
     box-shadow: inset 2px 0 0 #e22718;
 }
 
+.bm-table tbody tr {
+    transition: background-color 160ms var(--ease-out);
+}
+
+.bm-table tbody tr:hover {
+    background: var(--bm-surface);
+}
+
+.bm-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bm-canvas);
+}
+
 .bm-watermark {
     pointer-events: none;
     user-select: none;
@@ -637,6 +694,15 @@ html[data-ui-world="blackmark"] .toggle[aria-checked="true"] {
     transition: border-color 180ms var(--ease-out), background-color 180ms var(--ease-out);
 }
 
+.bm-scheme-card:hover {
+    border-color: var(--bm-body);
+}
+
+.bm-scheme-card:focus-visible {
+    outline: 2px solid var(--bm-ink);
+    outline-offset: -2px;
+}
+
 .bm-scheme-card[data-active="true"] {
     border-color: var(--bm-ink);
     background:
@@ -652,6 +718,7 @@ html[data-ui-world="blackmark"] .toggle[aria-checked="true"] {
     color: var(--bm-ink);
     font-size: 0.875rem;
     font-weight: 300;
+    animation: bm-rise 320ms var(--ease-out) both;
 }
 
 .bm-alert[data-tone="warning"] {

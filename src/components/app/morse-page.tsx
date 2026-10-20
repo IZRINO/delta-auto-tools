@@ -58,7 +58,7 @@ export function MorsePage({overlayMode = false}: MorsePageProps) {
     const [selectingSlot, setSelectingSlot] = useState<number | null>(null);
     const [verificationValue, setVerificationValue] = useState("");
     const [verificationStatus, setVerificationStatus] = useState<VerificationStatus>("idle");
-    const [verificationMessage, setVerificationMessage] = useState("点击验证输入框即可执行一次仅识别流程，结果会直接回填到这里。");
+    const [verificationMessage, setVerificationMessage] = useState("");
     const [activeTab, setActiveTab] = useState("selection");
 
     const bf = useBootstrapForm<MorseBootstrap, MorseSettings, MorseSettingsForm>({
@@ -71,9 +71,9 @@ export function MorsePage({overlayMode = false}: MorsePageProps) {
         isNativeShell,
         skipInitialLoad: overlayMode,
         loadStatusMessage: "正在加载摩斯工具...",
-        readyStatusMessage: "就绪，可开始框选区域或执行识别。",
-        previewStatusMessage: "浏览器预览模式：当前仅验证布局与滚动，原生命令请在桌面端运行。",
-        saveSuccessMessage: "设置已保存。新的热键与识别参数已生效。",
+        readyStatusMessage: "已就绪",
+        previewStatusMessage: "浏览器预览，原生功能不可用",
+        saveSuccessMessage: "已保存",
         saveInProgressMessage: "正在保存设置...",
         useStartTransition: true,
     });
@@ -285,12 +285,12 @@ export function MorsePage({overlayMode = false}: MorsePageProps) {
                 if (!result.value) {
                     setVerificationValue("");
                     setVerificationStatus("empty");
-                    setVerificationMessage("识别流程已执行，但本次没有得到可用结果。");
+                    setVerificationMessage("未识别出结果");
                     return;
                 }
                 setVerificationValue(result.value);
                 setVerificationStatus("success");
-                setVerificationMessage("验证完成，结果已回填到输入框。再次聚焦会重新执行识别。");
+                setVerificationMessage("");
             });
         } catch (error) {
             const message = getErrorMessage(error);
@@ -555,7 +555,7 @@ export function MorsePage({overlayMode = false}: MorsePageProps) {
                                         placeholder="点这里测试"
                                         value={verificationValue}
                                     />
-                                    <p className="mt-2 font-mono text-xs text-base-content/60">{verificationMessage}</p>
+                                    {verificationMessage ? <p className="mt-2 text-xs text-base-content/60">{verificationMessage}</p> : null}
                                     <Button
                                         className="mt-2 w-full"
                                         disabled={!form?.enabled || verificationStatus === "running"}
@@ -587,11 +587,10 @@ export function MorsePage({overlayMode = false}: MorsePageProps) {
                                             <Badge variant="outline">{latestRun.triggeredBy}</Badge> : null}
                                         {latestRun?.autoTyped ? <Badge variant="outline">已自动输入</Badge> : null}
                                     </div>
-                                    <p className="font-mono text-xs font-semibold text-base-content/60">最新三码输出</p>
-                                    <p className="mt-2 font-mono text-4xl font-semibold text-base-content">
+                                    <p className="font-mono text-4xl font-semibold text-base-content">
                                         {latestRun?.value ?? "---"}
                                     </p>
-                                    <p className="mt-2 text-xs text-base-content/60">{latestRun?.error ?? "执行识别后会在这里显示最新三码输出。"}</p>
+                                    {latestRun?.error ? <p className="mt-2 text-xs text-error">{latestRun.error}</p> : null}
                                 </div>
                                 <div className="space-y-2">
                                     {runDetails.map((detail) => (
@@ -617,7 +616,7 @@ export function MorsePage({overlayMode = false}: MorsePageProps) {
                             <EmptyState
                                 icon={<RiCheckboxCircleLine/>}
                                 title="等待报码"
-                                description="标定窗位并校准后，报码会出现在这里。"
+                                description="框好窗位后按热键识别。"
                             />
                         )}
                     </FieldUnit>
@@ -628,8 +627,7 @@ export function MorsePage({overlayMode = false}: MorsePageProps) {
                         {history.length === 0 ? (
                             <EmptyState
                                 icon={<RiHistoryLine/>}
-                                title="暂无档案"
-                                description="识别后会出现在这里。"
+                                title="暂无记录"
                             />
                         ) : (
                             <ScrollArea className="h-72">
@@ -651,7 +649,7 @@ export function MorsePage({overlayMode = false}: MorsePageProps) {
                                                 <span
                                                     className="font-mono text-xs text-base-content/60">{formatTimestamp(entry.occurredAtMs)}</span>
                                             </div>
-                                            <p className="mt-2 text-xs text-base-content/60">{entry.error ? "本轮识别失败，建议回查窗位与阈值。" : "识别链路执行完成，结果已写入历史档案。"}</p>
+                                            {entry.error ? <p className="mt-2 text-xs text-error">{entry.error}</p> : null}
                                         </div>
                                     ))}
                                 </div>

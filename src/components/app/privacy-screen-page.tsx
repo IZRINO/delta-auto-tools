@@ -144,13 +144,12 @@ export function PrivacyScreenPage() {
             actions={headerActions}
             title="息屏"
         >
-            <section className="card card-border col-span-12 bg-base-100">
+            <section className="card card-border col-span-12 bg-base-200">
                 <div className="card-body gap-4">
                     {!isNative && <SoftAlert tone="warning">息屏只在桌面端可用</SoftAlert>}
-                    <p className="text-sm text-base-content/70">只挡画面；识别截图、键鼠和 Alt+Tab 照常。关闭键画在主屏右下角。</p>
                     <HotkeyField
                         controlsDisabled={!isNative}
-                        helperText="仅在息屏打开后按此键关闭。本程序聚焦时同样有效。"
+                        helperText="息屏打开后按此键关闭"
                         hotkey={closeHotkey}
                         id="privacy-screen-close-hotkey"
                         isRecording={recorder.isRecording}

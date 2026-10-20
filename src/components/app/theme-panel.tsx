@@ -231,7 +231,7 @@ export function ThemePanel() {
             <div className="flex flex-col gap-4">
                 <UiWorldPicker uiWorld={uiWorld} onChange={setUiWorld}/>
                 <div className="alert text-sm text-base-content/70">
-                    浏览器预览模式不支持配色切换，请在桌面应用内使用。
+                    浏览器预览不支持配色切换
                 </div>
             </div>
         );
@@ -251,7 +251,7 @@ export function ThemePanel() {
                     {bootstrap.overrides.length > 0 && (
                         <SoftAlert className="mb-3 py-2 text-sm" tone="info">
                             <RiPaletteLine className="size-3" aria-hidden="true"/>
-                            已自定义配色，点击预设可恢复原主题配色
+                            正在使用自定义配色
                         </SoftAlert>
                     )}
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -389,9 +389,6 @@ export function ThemePanel() {
                             导入主题 JSON
                         </Button>
                     </div>
-                    <p className="mt-2 text-xs text-base-content/60">
-                        导入的主题会作为新自定义主题加入列表，不影响内置主题。
-                    </p>
                 </FieldUnit>
             </div>
         </ScrollArea>
@@ -400,10 +397,7 @@ export function ThemePanel() {
 
 function UiWorldPicker({onChange, uiWorld}: {onChange: (world: UiWorld) => void; uiWorld: UiWorld}) {
     return (
-        <FieldUnit header="界面世界">
-            <p className="mb-2 text-xs text-base-content/60">
-                与配色正交。三套配色只服务战地。overlay 窗不跟随。
-            </p>
+        <FieldUnit header="界面">
             <div className="grid grid-cols-2 gap-2">
                 <button
                     className={cn(

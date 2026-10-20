@@ -74,9 +74,9 @@ export function FingerprintPage({overlayMode = false}: FingerprintPageProps) {
         isNativeShell,
         skipInitialLoad: overlayMode,
         loadStatusMessage: "正在加载指纹工具...",
-        readyStatusMessage: "就绪。框完九宫格；名条只需框一次位置。",
-        previewStatusMessage: "浏览器预览模式：当前仅验证布局，原生命令请在桌面端运行。",
-        saveSuccessMessage: "设置已保存。",
+        readyStatusMessage: "已就绪",
+        previewStatusMessage: "浏览器预览，原生功能不可用",
+        saveSuccessMessage: "已保存",
         saveInProgressMessage: "正在保存设置...",
         useStartTransition: true,
     });
@@ -349,10 +349,6 @@ export function FingerprintPage({overlayMode = false}: FingerprintPageProps) {
                             }
                         >
                             <ConfigRow
-                                label="用途"
-                                value={<span className="text-xs text-base-content/60">只要框位置。识别时读这里的字认人，不要每个角色采集。</span>}
-                            />
-                            <ConfigRow
                                 label="名条"
                                 state={form?.nameRegion ? "valid" : "idle"}
                                 value={<span className="font-mono text-xs text-base-content/60">{formatRegion(form?.nameRegion ?? null)}</span>}
@@ -368,8 +364,8 @@ export function FingerprintPage({overlayMode = false}: FingerprintPageProps) {
                             }
                         >
                             <ConfigRow
-                                label="用途"
-                                value={<span className="text-xs text-base-content/60">热键只在这里认格、点数。框右边指纹块，含空位，不要框中间数字。</span>}
+                                label="框选范围"
+                                value={<span className="text-xs text-base-content/60">右侧指纹块含空位，不含中间数字</span>}
                             />
                             {CANDIDATE_LABELS.map((label, index) => {
                                 const region = form?.candidateBoxes[index] ?? null;
@@ -477,8 +473,8 @@ export function FingerprintPage({overlayMode = false}: FingerprintPageProps) {
                             }
                         >
                             <ConfigRow
-                                label="用途"
-                                value={<span className="text-xs text-base-content/60">只给上面采 1–X 用。热键识别不读这些槽。在角色档案页框，不要框解锁界面。</span>}
+                                label="框选范围"
+                                value={<span className="text-xs text-base-content/60">在角色档案页框，不在解锁界面</span>}
                             />
                             {ARCHIVE_LABELS.map((label, index) => {
                                 const region = form?.archiveSlots[index] ?? null;

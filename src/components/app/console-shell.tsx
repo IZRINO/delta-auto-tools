@@ -141,8 +141,11 @@ export function ConsoleShell({
                     className="min-h-0 overflow-y-auto bg-transparent focus:outline-none [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 >
                     <div
-                        key={reloadNonce}
-                        className={cn("mx-auto min-h-full w-full px-2 py-2 xl:px-3 xl:py-3", activeTool === "strategy" ? "max-w-none" : "max-w-7xl")}
+                        key={`${reloadNonce}-${activeTool}`}
+                        className={cn(
+                            "console-page-enter mx-auto min-h-full w-full",
+                            activeTool === "strategy" ? "max-w-none px-2 py-2 xl:px-3 xl:py-3" : "max-w-7xl px-4 py-4 xl:px-6 xl:py-5",
+                        )}
                     >
                         {children}
                     </div>
@@ -230,8 +233,8 @@ function IndexRailItem({
     return (
         <button
             className={cn(
-                "btn btn-ghost h-10 min-h-10 w-full justify-start rounded-box px-3",
-                active && "btn-active",
+                "btn btn-ghost relative h-10 min-h-10 w-full justify-start rounded-box px-3 transition-[background-color,color] duration-150 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:origin-center before:scale-y-0 before:rounded-full before:bg-primary before:transition-transform before:duration-200 before:ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:before:transition-none",
+                active ? "btn-active before:scale-y-100" : "text-base-content/70 hover:text-base-content",
             )}
             aria-current={active ? "page" : undefined}
             data-active={active}
@@ -247,7 +250,7 @@ function IndexRailItem({
 function IndexRailSection({children, title}: {children: ReactNode; title: string}) {
     return (
         <section>
-            <div className="menu-title px-3 pt-3 pb-1 text-xs text-base-content/60">{title}</div>
+            <div className="menu-title px-3 pt-4 pb-1 text-xs text-base-content/50">{title}</div>
             <div>{children}</div>
         </section>
     );

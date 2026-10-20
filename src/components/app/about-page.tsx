@@ -198,9 +198,7 @@ export function AboutPanel({active}: AboutPanelProps) {
                             {statusItems.length > 0 ? (
                                 <StatusMatrix items={statusItems} className="mb-3"/>
                             ) : (
-                                <p className="mb-3 text-sm text-base-content/60">
-                                    点击「检查更新」或直接访问 GitHub Release 页面
-                                </p>
+null
                             )}
                             <div className="flex flex-wrap gap-2">
                                 {progress?.phase !== "installed" && (
@@ -267,9 +265,6 @@ export function AboutPanel({active}: AboutPanelProps) {
                             ))}
                         </RadioGroup>
                     )}
-                    <p className="mt-2 text-xs text-base-content/60">
-                        当前: {logSettings?.globalLevel?.toUpperCase() ?? "INFO"} · 重启后保持
-                    </p>
                 </FieldUnit>
 
                 {/* 开源协议 */}

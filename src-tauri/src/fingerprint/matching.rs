@@ -29,6 +29,7 @@ pub fn luminance_variance(image: &GrayImage) -> f32 {
     (sum_sq / count) - mean * mean
 }
 
+#[cfg(test)]
 pub fn is_occupied(image: &GrayImage, threshold: f32) -> bool {
     luminance_variance(image) >= threshold
 }
@@ -259,6 +260,7 @@ pub fn difficulty_from_occupied_count(count: usize) -> Result<Difficulty, String
 /// 每个候选格投一票给最高分模板；同一模板只留最高分格子。
 ///
 /// `votes[candidate] = (template_index, score)`，模板下标从 0。
+#[cfg(test)]
 pub fn assign_templates(
     votes: &[(Option<usize>, f32)],
     template_count: usize,
@@ -413,6 +415,7 @@ pub fn click_order(assignment: &[Option<usize>]) -> Result<Vec<usize>, String> {
     Ok(assignment.iter().flatten().copied().collect())
 }
 
+#[cfg(test)]
 pub fn best_index_above(scores: &[f32], threshold: f32) -> Option<usize> {
     scores
         .iter()

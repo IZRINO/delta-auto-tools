@@ -738,8 +738,7 @@ function RecognitionWorkbench({isNativeShell}: { isNativeShell: boolean }) {
                 <AddCardButton
                     className="min-h-36"
                     disabled={!isNativeShell || loading}
-                    title="新增识别卡片"
-                    description="添加新的快捷键、区域监听或识色触发卡片。"
+                    title="添加识别卡片"
                     onClick={handleAddCard}
                 />
             </section>

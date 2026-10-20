@@ -68,9 +68,9 @@ const RecognitionRegionOverlay = lazy(() =>
 
 function ToolPageFallback() {
     return (
-        <div className="flex min-h-[360px] items-center justify-center rounded-box bg-base-200 px-6 text-center text-sm text-base-content/70">
-            <span className="loading loading-spinner loading-sm mr-2"/>
-            正在装载工具面板
+        <div className="flex min-h-[360px] items-center justify-center text-base-content/50" role="status">
+            <span className="loading loading-spinner loading-sm"/>
+            <span className="sr-only">正在加载</span>
         </div>
     );
 }
@@ -319,7 +319,7 @@ function AppShell() {
             {isNativeShell ? null : uiWorld === "blackmark"
                 ? (
                     <div className="bm-alert mt-6" data-tone="warning">
-                        浏览器预览。原生命令已关。桌面端才跑特勤处与局内工具。
+                        浏览器预览，原生功能不可用
                     </div>
                 )
                 : <div className="mb-2"><PagePreviewBanner/></div>}

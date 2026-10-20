@@ -4,7 +4,6 @@ import {
     RiArrowUpLine,
     RiDeleteBinLine,
     RiSpeedUpLine,
-    RiStarFill,
     RiStarLine,
     RiTimerLine,
 } from "@remixicon/react";
@@ -299,7 +298,7 @@ export function FavoritesPage({onNavigate}: FavoritesPageProps) {
         return (
             <ToolPageFrame title="收藏夹">
                 <TacticalEmptyState className="col-span-12" icon={<RiStarLine/>} title="还没有收藏"
-                                    description="去计时器、计数器或连发器工具里，点击卡片头部的星标即可加入收藏。"/>
+                                    description="在计时器、计数器、连发器卡片上点星标。"/>
             </ToolPageFrame>
         );
     }
@@ -393,7 +392,7 @@ function FavoriteCard({
                             <RiDeleteBinLine/>
                         </Button>
                     </div>
-                    <p className="font-mono text-caption font-bold text-base-content/60">该卡片已被删除。点击移除清理此条目。</p>
+                    <p className="text-sm text-base-content/60">原卡片已删除</p>
                 </CardBody>
             </TacticalCard>
         );
@@ -402,7 +401,7 @@ function FavoriteCard({
     return (
         <button
             className={cn(
-                "group col-span-12 border border-base-300 bg-base-100 p-0 text-left transition-colors hover:bg-base-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                "group col-span-12 overflow-hidden rounded-box border border-base-300 bg-base-100 p-0 text-left transition-[border-color,transform] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-px hover:border-base-content/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none motion-reduce:hover:translate-y-0",
                 columnClassName,
             )}
             onClick={onNavigate}
@@ -444,8 +443,8 @@ function FavoriteCard({
                     </div>
                 </div>
             </CardHeader>
-            <CardBody className="space-y-3 bg-base-100">
-                <div className="flex flex-wrap items-center gap-2 border-b border-base-content pb-3">
+            <CardBody className="bg-base-100">
+                <div className="flex flex-wrap items-center gap-2">
                     {detail.kind === "timer" ? (
                         <TimerSummary detail={detail} showProgress={view.showProgress} showHotkey={view.showHotkey}/>
                     ) : null}
@@ -455,14 +454,6 @@ function FavoriteCard({
                     {detail.kind === "rapidfire" ? (
                         <RapidfireSummary detail={detail} showHotkey={view.showHotkey}/>
                     ) : null}
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                    <Badge variant="secondary">已收藏</Badge>
-                    <span
-                        className="flex items-center gap-1 font-mono text-caption font-semibold text-base-content/60">
-            <RiStarFill className="size-3.5 text-base-content"/>
-            点击跳转
-          </span>
                 </div>
             </CardBody>
         </button>

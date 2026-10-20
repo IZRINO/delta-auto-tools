@@ -102,8 +102,8 @@ function CounterWorkbench({highlightCardId, isNativeShell}: {
         spec: COUNTER_BOOTSTRAP_SPEC,
         isNativeShell,
         loadStatusMessage: "正在加载计数器设置...",
-        readyStatusMessage: "计数器面板已就绪。每张卡片有独立计数状态与快捷键。",
-        previewStatusMessage: "浏览器预览模式：当前仅验证布局，原生命令请在桌面端运行。",
+        readyStatusMessage: "已就绪",
+        previewStatusMessage: "浏览器预览，原生功能不可用",
         saveSuccessMessage: (next) => {
             const counterMsg = next.settings.counterEnabled ? "计数器开启" : "计数器关闭";
             return `计数器设置已保存（${counterMsg}）。`;

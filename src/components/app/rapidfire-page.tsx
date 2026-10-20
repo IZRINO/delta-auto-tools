@@ -156,8 +156,8 @@ function RapidfireWorkbench({highlightCardId, isNativeShell}: {
         spec: RAPIDFIRE_BOOTSTRAP_SPEC,
         isNativeShell,
         loadStatusMessage: "正在加载连发器...",
-        readyStatusMessage: "连发器已就绪。按住触发键开始；未开启不追加的卡片会在松开后自动补齐奇数次数。",
-        previewStatusMessage: "浏览器预览模式：只显示界面，原生命令请在桌面端运行。",
+        readyStatusMessage: "已就绪",
+        previewStatusMessage: "浏览器预览，原生功能不可用",
         saveSuccessMessage: (next) => next.settings.rapidfireEnabled
             ? "连发器设置已保存，触发键已生效。"
             : "连发器已关闭：触发键已解绑，透明窗口已隐藏，配置已保留。",
@@ -508,7 +508,7 @@ function RapidfireWorkbench({highlightCardId, isNativeShell}: {
                 title="连发器"
             >
                 {pageError ? null : (
-                    <AddCardButton className="col-span-12 min-h-36" disabled title="连发器准备中"
+                    <AddCardButton className="col-span-12 min-h-36" disabled title="正在加载"
                                    description={statusMessage} onClick={() => undefined}/>
                 )}
             </ToolPageFrame>
@@ -604,7 +604,7 @@ function RapidfireWorkbench({highlightCardId, isNativeShell}: {
                             新增分组
                         </Button>
                     </div>
-                    {form.groups.map((group, index) => (
+                    {form.groups.map((group) => (
                         <FieldUnit
                             key={group.id}
                             padBody={false}
@@ -617,7 +617,7 @@ function RapidfireWorkbench({highlightCardId, isNativeShell}: {
                                     aria-label="分组名称"
                                 />
                             )}
-                            description={`第 ${String(index + 1).padStart(2, "0")} 组 · ${rapidfireEffectiveCardsByGroup(form, group.id).length} 张有效卡片`}
+                            description={`${rapidfireEffectiveCardsByGroup(form, group.id).length} 张卡片`}
                             headerActions={(
                                 <>
                                     <Switch checked={group.enabled} disabled={controlsDisabled}
@@ -750,8 +750,7 @@ function RapidfireWorkbench({highlightCardId, isNativeShell}: {
                         />
                     );
                 })}
-                <AddCardButton className="min-h-36" disabled={controlsDisabled} title="新增通道单元"
-                               description="建立新的触发键、目标键与节奏配置。" onClick={addCard}/>
+                <AddCardButton className="min-h-36" disabled={controlsDisabled} title="添加连发器" onClick={addCard}/>
             </section>
             )}
         </ToolPageFrame>

@@ -53,8 +53,8 @@ export function PracticalToolsPage() {
     } = useBootstrapForm<PracticalToolsBootstrap, PracticalToolsSettings, PracticalToolsSettings>({
         spec: PRACTICAL_TOOLS_SPEC,
         isNativeShell,
-        readyStatusMessage: "已加载，修改自动保存。",
-        saveSuccessMessage: "已保存，配置已生效。",
+        readyStatusMessage: "已就绪",
+        saveSuccessMessage: "已保存",
     });
     const settings = form ?? defaults;
     const [activeTab, setActiveTab] = useState("auto");
@@ -114,10 +114,10 @@ export function PracticalToolsPage() {
         } catch (error) { setStatus(String(error)); }
     };
 
-    return <ToolPageFrame title="实用小工具" copy="识别触发与输入辅助。默认关闭。" className="w-full min-w-0">
+    return <ToolPageFrame title="实用小工具" className="w-full min-w-0">
         <div className="col-span-12 w-full min-w-0 space-y-4 justify-self-stretch">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 pb-4">
-                <p className="text-sm text-base-content/60">关闭后两个小工具均停止响应。</p>
+                <span className="text-sm font-semibold">总开关</span>
                 <Switch disabled={loading} checked={settings.enabled} onCheckedChange={(value) => update("enabled", value)} aria-label="实用小工具总开关" />
             </div>
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full min-w-0">
@@ -128,7 +128,7 @@ export function PracticalToolsPage() {
                 <TabsContent value="auto" className="mt-4">
                     <section className="w-full min-w-0 space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 pb-3">
-                            <div><h2 className="font-semibold">自动全自动</h2><p className="text-sm text-base-content/60">未识别到全自动图标时，按住开火键才启动模拟连发。</p></div>
+                            <div><h2 className="font-semibold">自动全自动</h2><p className="text-sm text-base-content/60">非全自动武器按住开火即连发</p></div>
                             <label className="flex items-center gap-2 text-sm">启用<Switch checked={settings.autoFullAutoEnabled} onCheckedChange={(value) => update("autoFullAutoEnabled", value)} /></label>
                         </div>
                         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 @container">
@@ -149,7 +149,7 @@ export function PracticalToolsPage() {
                                     onChange={(event) => update("matchThreshold", Number(event.target.value) / 100)}
                                     aria-label="图标匹配阈值"
                                 />
-                                <span className="text-xs text-base-content/60">相似度达到阈值才判定为全自动；全自动武器漏识别时可适当降低。</span>
+                                <span className="text-xs text-base-content/60">全自动武器漏识别时调低</span>
                             </label>
                             <label className="form-control gap-2">
                                 <span className="flex items-center justify-between gap-3"><span className="label-text">提示透明程度</span><output className="font-mono text-sm tabular-nums">{Math.round((1 - settings.autoIndicatorOpacity) * 100)}%</output></span>
@@ -174,12 +174,12 @@ export function PracticalToolsPage() {
                 <TabsContent value="bomb" className="mt-4">
                     <section className="w-full min-w-0 space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-base-300 pb-3">
-                            <div><h2 className="font-semibold">爆破下包进度可视化</h2><p className="text-sm text-base-content/60">任一区域识别命中即启动倒计时，运行期间暂停识图。</p></div>
+                            <div><h2 className="font-semibold">爆破下包进度</h2><p className="text-sm text-base-content/60">任一区域命中即开始倒计时</p></div>
                             <label className="flex items-center gap-2 text-sm">启用<Switch checked={settings.bombProgressEnabled} onCheckedChange={(value) => update("bombProgressEnabled", value)} aria-label="爆破进度可视化开关" /></label>
                         </div>
                         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 @container">
                             <div className="grid gap-2 @md:grid-cols-2">
-                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-field bg-base-200 p-3"><div><div>安装成功提示区域</div><p className="mt-1 text-xs text-base-content/60">框选黑潮炸弹弹窗中的“已安装”三个字。</p></div><Button size="sm" variant="outline" onClick={() => void selectRegion("install")} data-icon="inline-start"><RiMapPinLine className="size-4"/>{settings.installRegion ? "重新框选" : "框选"}</Button></div>
+                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-field bg-base-200 p-3"><div><div>安装成功提示区域</div><p className="mt-1 text-xs text-base-content/60">框“已安装”三个字</p></div><Button size="sm" variant="outline" onClick={() => void selectRegion("install")} data-icon="inline-start"><RiMapPinLine className="size-4"/>{settings.installRegion ? "重新框选" : "框选"}</Button></div>
                                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-field bg-base-200 p-3"><span>炸弹计时区域（识色）</span><Button size="sm" variant="outline" onClick={() => void selectRegion("bomb")} data-icon="inline-start"><RiMapPinLine className="size-4"/>{settings.bombIconRegion ? "重新框选" : "框选"}</Button></div>
                             </div>
                             <RegionReadout label="安装成功提示区域" region={settings.installRegion}/>

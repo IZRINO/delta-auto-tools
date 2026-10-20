@@ -586,7 +586,7 @@ function SpecialOpsTimeline({
                 {bootstrap.schedule.dueAccounts.length > 0 ? <span className="badge badge-primary badge-sm">{bootstrap.schedule.dueAccounts.length} 到期</span> : null}
                 <HelpHint content="10 分钟内任务合并显示，计划时间不变；暂停期间到期任务显示 0 分钟后。"/>
             </div>
-            {groups.length === 0 ? <div className="rounded-box border border-dashed border-base-300 px-4 py-3 text-sm text-base-content/60">未来 24 小时暂无任务。点继续后，到期项会出现在这里。</div> : <div className="max-h-[38rem] overflow-y-auto rounded-box border border-base-300">
+            {groups.length === 0 ? <div className="rounded-box border border-dashed border-base-300 px-4 py-3 text-sm text-base-content/60">未来 24 小时暂无任务</div> : <div className="max-h-[38rem] overflow-y-auto rounded-box border border-base-300">
                 {slots.map((slot, index) => groupsBySlot[index].length === 0 ? null : <div key={slot} className="grid grid-cols-[5rem_minmax(0,1fr)] border-b border-base-300 last:border-b-0">
                     <time className="border-r border-base-300 bg-base-200 px-3 py-3 text-xs font-medium">{shanghaiTimeFormatter.format(slot).replace(" ", "\n")}</time>
                     <div className="space-y-2 p-2">
@@ -1449,10 +1449,11 @@ export function SpecialOpsPage() {
             <SoftAlert tone="warning">定时暂停中（{scheduledPause.start}–{scheduledPause.end}），该时间段外自动恢复</SoftAlert>
         )}
 
+
         {bootstrap.settings.accounts.length === 0 ? <section className="card card-border bg-base-200">
             <div className="card-body gap-3">
                 <h2 className="card-title text-lg">开始值班</h2>
-                <p className="max-w-[48ch] text-sm text-base-content/70">加一个 QQ 账号，选好 WeGame 和游戏，再框选点击点。配好后任务会出现在这里。</p>
+                <p className="max-w-[48ch] text-sm text-base-content/70">添加 QQ 账号，选好 WeGame 与游戏路径，再校准点击点。</p>
                 <div className="flex flex-wrap gap-2">
                     <Button size="sm" onClick={addAccount}><RiAddLine data-icon="inline-start"/>添加账号</Button>
                     <Button size="sm" variant="outline" onClick={() => scrollElementIntoView(document.getElementById("special-ops-calibration"))}><RiCrosshair2Line data-icon="inline-start"/>去校准</Button>
@@ -1631,7 +1632,7 @@ export function SpecialOpsPage() {
                         </div>;
                     })}
                 </div>
-                <p className="text-xs text-base-content/60">高价值识图：在下方校准表框选「限时商品高价值识图区域」并上传参考图。两次稳定命中则任务栏标记，未命中无视。</p>
+                <p className="text-xs text-base-content/60">高价值识图在校准表「限时商品高价值识图区域」配置，未命中无视。</p>
                 <div className="flex flex-wrap items-center gap-2"><Button size="sm" variant="outline" disabled={!activeEnvironment || controlsLocked} onClick={() => void testLimitedColors()}><RiPlayLine data-icon="inline-start"/>测试限时商品识色</Button>{limitedColorFeedback && <span role="alert" className="text-xs text-base-content/70">{limitedColorFeedback}</span>}</div>
             </div>
         </section>
@@ -1694,11 +1695,10 @@ export function SpecialOpsPage() {
             <details className={bm ? foldBox : "collapse collapse-arrow"}>
                 <summary className={bm ? foldSummary : "collapse-title"}>默认交易行购买</summary>
                 <div className={bm ? cn("grid gap-3 border-t border-[var(--bm-hair)] sm:grid-cols-2", foldBody) : "collapse-content grid gap-3 sm:grid-cols-2"}>
-                    <p className="text-xs text-base-content/60 sm:col-span-2">时间窗口适用于所有账号</p>
+                    <p className="text-xs text-base-content/60 sm:col-span-2">开放时间对所有账号生效</p>
                     <label className="form-control gap-1"><span className="label-text text-xs">开放开始时间</span><DraftInput type="time" value={minutesToTime(marketPurchase.windowStartMinute)} onCommit={(value) => updateMarketPurchase({windowStartMinute: timeToMinutes(value)})}/></label>
                     <label className="form-control gap-1"><span className="label-text text-xs">开放结束时间</span><DraftInput type="time" value={minutesToTime(marketPurchase.windowEndMinute)} onCommit={(value) => updateMarketPurchase({windowEndMinute: timeToMinutes(value)})}/></label>
-                    <label className="form-control gap-1"><span className="label-text text-xs">进入后等待（ms）</span><DraftInput type="number" min={0} max={60000} value={String(marketPurchase.entryDelayMs)} onCommit={(value) => updateMarketPurchase({entryDelayMs: Math.max(0, Math.min(60000, Math.trunc(Number(value) || 0)))})}/><span className="text-xs text-base-content/60">点击进入交易行大厅后等待页面稳定的时间</span></label>
-                    <p className="text-xs text-base-content/60 sm:col-span-2 mt-1">以下为默认购买配置，独立设置关闭的账号继承</p>
+                    <label className="form-control gap-1"><span className="label-text text-xs">进入后等待（ms）</span><DraftInput type="number" min={0} max={60000} value={String(marketPurchase.entryDelayMs)} onCommit={(value) => updateMarketPurchase({entryDelayMs: Math.max(0, Math.min(60000, Math.trunc(Number(value) || 0)))})}/></label>
                     <label className="flex items-center gap-2 text-sm"><Switch checked={defaultMarket.enabled} onCheckedChange={(enabled) => save({...settingsDraftRef.current, defaultBusinessConfig: {...settingsDraftRef.current.defaultBusinessConfig, market: {...defaultMarket, enabled}}})}/>启用默认购买</label>
                     <label className="form-control gap-1"><span className="label-text text-xs">购买次数</span><DraftInput type="number" min={1} value={String(defaultMarket.purchaseCount)} onCommit={(value) => save({...settingsDraftRef.current, defaultBusinessConfig: {...settingsDraftRef.current.defaultBusinessConfig, market: {...defaultMarket, purchaseCount: Math.max(1, Math.trunc(Number(value) || 1))}}})}/></label>
                     <label className="form-control gap-1"><span className="label-text text-xs">最高价</span><DraftInput type="number" min={1} value={String(defaultMarket.maxPrice)} onCommit={(value) => save({...settingsDraftRef.current, defaultBusinessConfig: {...settingsDraftRef.current.defaultBusinessConfig, market: {...defaultMarket, maxPrice: Math.max(1, Math.trunc(Number(value) || 1))}}})}/></label>
@@ -1825,7 +1825,6 @@ export function SpecialOpsPage() {
                                 <span className="text-xs text-base-content/60">商品入口点击点：{business.market.productPoint ? `${business.market.productPoint.x}, ${business.market.productPoint.y}` : "未配置"}</span>
                                 <Button disabled={!activeEnvironment} size="sm" variant="outline" onClick={() => activeEnvironment && void beginCalibration(activeEnvironment, "business.market.product", account.id)}><RiCrosshair2Line data-icon="inline-start"/>{business.market.productPoint ? "重选" : "选择"}</Button>
                             </div>
-                            <span className="text-xs text-base-content/60">独立配置未开启时继承默认交易行购买；业务点仍按显示环境全局校准。</span>
                         </div>
                     </details>}
                     </div>
@@ -1877,7 +1876,7 @@ export function SpecialOpsPage() {
                             <td colSpan={4}><label className="flex items-center gap-2 text-xs"><span>等待时间（ms）</span><DraftInput className="w-28" inputMode="numeric" value={String(bootstrap.settings.ammoTacticalDelayMs)} onCommit={(value) => updateAutomationDelay("ammoTacticalDelayMs", value)}/><span className="text-base-content/60">0–60000</span></label></td>
                         </tr>}
                         {target.key === "ammo.tacticalDepartment" && <tr className="bg-base-200/50">
-                            <td><div className="font-medium">兑换子弹前等待</div><div className="text-xs text-base-content/60">战术部门点击后及赛季入口点击后均使用此值</div></td>
+                            <td><div className="font-medium">兑换子弹前等待</div><div className="text-xs text-base-content/60">战术部门与赛季入口共用</div></td>
                             <td colSpan={4}><label className="flex items-center gap-2 text-xs"><span>等待时间（ms）</span><DraftInput className="w-28" inputMode="numeric" value={String(bootstrap.settings.ammoExchangeEntryDelayMs)} onCommit={(value) => updateAutomationDelay("ammoExchangeEntryDelayMs", value)}/><span className="text-base-content/60">0–60000</span></label></td>
                         </tr>}
 

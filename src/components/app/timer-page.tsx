@@ -100,8 +100,8 @@ function TimerWorkbench({highlightCardId, isNativeShell}: {
         spec: TIMER_BOOTSTRAP_SPEC,
         isNativeShell,
         loadStatusMessage: "正在加载计时器设置...",
-        readyStatusMessage: "计时器面板已就绪。配置阶段节奏、透明窗口与快捷键。",
-        previewStatusMessage: "浏览器预览模式：当前仅验证布局，原生命令请在桌面端运行。",
+        readyStatusMessage: "已就绪",
+        previewStatusMessage: "浏览器预览，原生功能不可用",
         saveSuccessMessage: (next) => {
             return `计时器设置已保存（${next.settings.timerEnabled ? "开启" : "关闭"}）。`;
         },

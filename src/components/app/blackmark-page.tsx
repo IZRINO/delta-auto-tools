@@ -11,7 +11,7 @@ type BlackmarkPageProps = {
 export function BlackmarkPage({actions, children, copy, specs, title}: BlackmarkPageProps) {
     return (
         <>
-            <section className="relative px-8 pb-10 pt-12">
+            <section className="relative px-8 pb-8 pt-10">
                 <span className="bm-watermark" aria-hidden="true" key={`mark-${title}`}>
                     {title}
                 </span>
@@ -24,14 +24,14 @@ export function BlackmarkPage({actions, children, copy, specs, title}: Blackmark
                             {title}
                         </h1>
                         {copy ? (
-                            <p className="bm-copy mt-4 max-w-[46ch] text-base leading-relaxed font-light">
+                            <p className="bm-copy mt-3 max-w-[46ch] text-base leading-relaxed font-light">
                                 {copy}
                             </p>
                         ) : null}
                     </div>
                     {actions}
                 </div>
-                <div className="bm-stripe bm-stripe-draw mt-8 h-1 w-28" key={`stripe-${title}`} aria-hidden="true"/>
+                <div className="bm-stripe bm-stripe-draw mt-6 h-1 w-28" key={`stripe-${title}`} aria-hidden="true"/>
             </section>
             {specs}
             {children}
