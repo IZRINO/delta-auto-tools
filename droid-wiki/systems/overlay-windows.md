@@ -1,6 +1,6 @@
 # 透明叠加窗
 
-计时器、计数器和连发器各自使用透明叠加窗口浮在游戏上方，显示实时数据但不阻挡点击。这些窗口通过 Tauri 的 WebviewWindow API 创建，具有透明、置顶、点击穿透等特性。
+计时器、计数器、连发器和实用小工具使用透明、置顶、点击穿透的显示窗。位置校准和区域选择窗接收用户输入。特勤处另外提供校准窗和运行提示窗。参见 [前端 mode 列表](../../src/lib/overlay-windows.ts)。
 
 ## 窗口 label
 
@@ -13,9 +13,15 @@
 | `rapidfire-display` | 连发器 | 显示触发键到目标键映射与开火状态 |
 | `rapidfire-position` | 连发器 | 位置校准窗口 |
 | `morse-overlay` | Morse | 全屏透明区域选择叠加窗 |
-| `fingerprint-overlay` | 指纹 | 名条 / 候选九宫格 / 档案槽框选 |
+| `fingerprint-overlay` | 指纹 | 名条、候选九宫格、档案槽、额外点击区域框选 |
 | `recognition-overlay` | 识别触发 | 监听区域、识色探针、自定义点击区域选择叠加窗 |
-| 息屏（无 WebView） | 息屏 | 独立线程原生 Win32 视觉遮罩，不进 `?mode=`；只挡画面。息屏打开时识别改走 WGC + `WDA_EXCLUDEFROMCAPTURE` 透视遮罩；关闭时仍走 GDI。禁止在 WebView2 GUI 线程建窗 |
+| `special-ops-calibration-*` | 特勤处 | `?mode=special-ops-calibration`，点击点或识别区域校准 |
+| `special-ops-operation` | 特勤处 | `?mode=special-ops-operation`，运行步骤、倒计时与停止提示 |
+| `practical-tools-bomb-progress` | 实用小工具 | `?mode=practical-tools-display`，爆破下包进度 |
+| `practical-tools-auto-indicator` | 实用小工具 | `?mode=practical-tools-auto-indicator`，模拟连发状态提示 |
+| `practical-tools-region-selection` | 实用小工具 | `?mode=practical-tools-region`，图标、提示或识色区域校准 |
+
+计时器、计数器和部分连发器窗口按组使用带后缀的 label。息屏遮罩运行于独立 Win32 线程。参见 [叠加窗 capability](../../src-tauri/capabilities/overlays.json) 和 [息屏](../features/privacy-screen.md)。
 
 ## 显示窗口
 
@@ -26,8 +32,8 @@
 - 始终置顶（always on top）
 - 不显示在任务栏（skip taskbar）
 - 点击穿透（鼠标事件传递给下方窗口）
-- 可调宽度（计时器/计数器最小 320px，连发器 320-800px）
-- 高度按启用的卡片数计算
+- 计时器、计数器和连发器按卡片数计算显示高度
+- 爆破下包进度窗使用自身的宽高设置
 
 前端通过 `src/App.tsx` 中的 `?mode=` 查询参数渲染这些窗口，提前返回 overlay 内容而非主壳层。mode 名单在 `src/lib/overlay-windows.ts`，与 `ThemeProvider` 共用：overlay 强制当战地，不写 `data-ui-world`，不加载黑标碳纤。
 
@@ -45,20 +51,13 @@
 
 位置状态机的核心逻辑在 [同步工具基座](sync-tool.md) 的 `apply_position_event` 中实现。
 
-### 阶段 4 热路径对比（2026-07-16）
+### 运行态更新
 
-| 场景 | 改动前 | 改动后 |
-|------|--------|--------|
-| Rapidfire 1ms 更新 10 秒 | 10,000 次 count 更新逐次发完整 Bootstrap，结束再发 1 次 | 普通事件不超过 600 次，结束 final 额外 1 次；减少至少 94.0% |
-| 同一帧 500 次位置 move | 500 次 `position_moved` invoke + 1,000 条 start/success 日志 | 1 次 invoke，0 条 start/success 日志 |
-| Timer 代表性 tick payload | 798B 完整 Bootstrap | 273B runs payload，减少 65.8% |
-| Timer debug 序列化 CPU proxy（100,000 次） | 7303ms | 2488ms，减少 65.9% |
-
-CPU 数据是同机 debug 构建的 serde 序列化 microbenchmark，不等同于端到端整机 CPU profiler；它只量化本阶段移除 settings clone/序列化后的热点差异。
+计时器、计数器、连发器用轻量 `runs-changed` 事件更新显示窗。拖拽位置时，前端合并当前帧坐标并关闭移动命令日志。参见 [计时器事件](../../src-tauri/src/timer/events.rs)、[计数器事件](../../src-tauri/src/counter/events.rs)、[连发器事件](../../src-tauri/src/rapidfire/events.rs) 和 [移动队列](../../src/components/ui/position-move-queue.ts)。
 
 ## 区域选择叠加窗
 
-Morse、指纹和识别触发使用全屏透明叠加窗拖拽选择屏幕区域。通过 `?mode=overlay`（Morse）、`?mode=fingerprint-overlay`（指纹）或 `?mode=recognition-overlay`（识别触发）进入。
+Morse、指纹和识别触发分别通过 `?mode=overlay`、`?mode=fingerprint-overlay`、`?mode=recognition-overlay` 选择区域。特勤处和实用小工具各有独立模式与提交命令。参见 [mode 分派](../../src/App.tsx)。
 
 ## 共享组件
 
@@ -68,9 +67,9 @@ Morse、指纹和识别触发使用全屏透明叠加窗拖拽选择屏幕区域
 |------|------|------|
 | `SyncOverlayWindow` | `src/components/app/sync-overlay-window.tsx` | 计时器/计数器/连发器共享的显示/位置窗口包装 |
 | `PositionMoveQueue` | `src/components/ui/position-move-queue.ts` | rAF latest-point 合并、单 in-flight 与最终坐标 flush barrier |
-| `MorseOverlay` / `RegionSelectionOverlay` | `src/components/app/morse-overlay.tsx` | Morse 区域选择全屏叠加窗 |
+| `MorseOverlay` | `src/components/app/morse-overlay.tsx` | Morse 区域选择全屏叠加窗 |
 | `FingerprintRegionOverlay` | `src/components/app/fingerprint-overlay.tsx` | 指纹名条/候选/档案框选 |
-| `RecognitionRegionOverlay` | `src/components/app/recognition-page.tsx` | 识别触发区域/探针/点击区域选择叠加窗 |
+| `RecognitionRegionOverlay` | `src/components/app/recognition-overlay.tsx` | 识别触发区域、探针、点击区域框选 |
 
 ## 集成点
 
@@ -78,6 +77,8 @@ Morse、指纹和识别触发使用全屏透明叠加窗拖拽选择屏幕区域
 - [Morse](../features/morse.md) 拥有区域选择叠加窗
 - [指纹密码](../features/fingerprint.md) 拥有名条/候选/档案框选叠加窗
 - [识别触发](../features/recognition.md) 共享 overlay 流程用于监听区域、探针和点击区域选择
+- [特勤处](../features/special-ops.md) 独立显示校准和运行提示
+- [实用小工具](../features/practical-tools.md) 独立显示下包进度、自动全自动状态和框选流程
 - `src-tauri/src/overlay_utils.rs` 提供共享的叠加窗创建与尺寸计算工具函数
 - settings/结构变化通过 `state-changed`，运行态通过轻量 `runs-changed` 同时发到 `main` 和显示窗口
 

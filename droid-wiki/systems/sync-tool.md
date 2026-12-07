@@ -1,6 +1,6 @@
 # 同步工具基座
 
-`src-tauri/src/sync_tool.rs` 中的同步工具基座扩展 [工具基座](tool-base.md)，为计时器、计数器、连发器提供共享生命周期管理：分组/条目规范化、热键重启、位置状态机和运行值同步。v0.17.5（2026-06-24）新增，收敛了三个工具模块此前各自重复实现的生命周期代码。
+同步工具基座扩展 `ToolLogic`，为计时器、计数器、连发器共享分组规范化、热键重启及可复用的位置和运行态接口。参见 [实现](../../src-tauri/src/sync_tool.rs) 和 [工具基座](tool-base.md)。
 
 ## 用途
 
@@ -37,12 +37,14 @@ graph TD
     SyncLegacy --> EmptyCheck["items 为空？"]
     EmptyCheck -->|是| DefaultItem["插入 default_item"]
     EmptyCheck -->|否| NormalizeGroups["normalize_groups<br/>验证分组列表"]
+    DefaultItem --> NormalizeGroups
     NormalizeGroups --> GroupIds["计算有效 group_id 集合"]
     GroupIds --> Loop["遍历每个 item"]
     Loop --> NormalizeItem["normalize_item<br/>trim/验证"]
     NormalizeItem --> OrphanCheck["group_id 不在有效集合？"]
     OrphanCheck -->|是| Reassign["重分配到 DEFAULT_GROUP_ID"]
     OrphanCheck -->|否| DupCheck["ID 重复？"]
+    Reassign --> DupCheck
     DupCheck -->|是| Error["返回错误"]
     DupCheck -->|否| Next["下一个 item"]
     Next --> Output["规范化后的 settings"]
@@ -88,17 +90,11 @@ Profile 的配置应用入口在 `src-tauri/src/profile/apply.rs`。它只复用
 
 ### ToolLifecycleRegistry（统一停止入口）
 
-`ToolLifecycleRegistry` 在 `lib.rs` 的 `setup` 中创建并注册，统一管理所有工具（含非 SyncToolLogic 工具）的停止入口：
-
-- `"timer"` -> `timer::stop_registered`
-- `"counter"` -> `counter::stop_registered`
-- `"rapidfire"` -> `rapidfire::stop_registered`
-- `"morse"` -> `morse::cancel_active_overlay`（销毁 overlay 窗口 + resolve pending 为 Cancelled）
-- `"recognition"` -> `recognition::stop_all_watchers`（停止所有区域监听 watcher）
+`ToolLifecycleRegistry` 在 `lib.rs` 启动时注册计时器、计数器、连发器、摩斯、指纹、识别触发、实用小工具、特勤处和息屏的停止入口。参见 [生命周期注册](../../src-tauri/src/lib.rs#L167)。
 
 `stop_all` 按注册顺序调用各 handler，收集错误但不中断。幂等：第二次调用时所有 handler 被跳过（`stopped` 标记为 true）。`reset` 重置标记以允许全局开关重新打开后再关闭。
 
-[全局总开关](global-state.md) 关闭时调用 `ToolLifecycleRegistry.stop_all(app)`，依次停止所有工具的运行态会话，无遗漏。
+应用关闭全局开关时调用 `ToolLifecycleRegistry.stop_all(app)`。参见 [全局总开关](global-state.md)。
 
 ## 使用者
 

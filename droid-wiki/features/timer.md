@@ -113,7 +113,7 @@ flowchart TD
 - 窗口 label：默认分组为 `timer-display`，其他分组为 `timer-display-{groupId}`。
 - 窗口属性：无边框（`decorations(false)`）、透明（`transparent(true)`）、置顶（`always_on_top(true)`）、点击穿透（`set_ignore_cursor_events(true)`）、跳过任务栏。
 - 查询参数：`?mode=timer-display&groupId={groupId}`，前端据此渲染对应分组的计时器列表。
-- `ensure_display_windows` 在每次状态变更后同步窗口位置、大小与可见性，并销毁已不存在的分组窗口。
+- `ensure_display_windows` 根据当前分组设置调整位置、尺寸和可见性，清理失效的分组窗口。计时中的 tick 用 `runs-changed` 更新显示内容。参见 [窗口与事件](../../src-tauri/src/timer/mod.rs)。
 
 ### 位置校准（复用共享状态机）
 
@@ -138,7 +138,7 @@ flowchart TD
 | [工具基座](../systems/tool-base.md) | `TimerLogic` 实现 `ToolLogic` trait，复用 `ToolState<T>` / `ToolStateInner<T>` / `get_bootstrap` 泛型基座 |
 | [同步工具基座](../systems/sync-tool.md) | `TimerLogic` 实现 `SyncToolLogic` + `RunsSync`，复用 `normalize_sync_settings`、`restart_sync_hotkeys`、`apply_position_event`；`TimerSettings` 实现 `SyncSettings`，`TimerItem`/`TimerGroup` 实现 `SyncItem`/`SyncGroup` |
 | [热键系统](../systems/hotkeys.md) | scope 名 `"timer"`，冲突策略 `AllowHold`；Press 模式用普通 scope，Release 模式用 hold scope |
-| [透明叠加窗](../systems/overlay-windows.md) | 每个分组一个透明显示窗 + 位置校准窗，均无边框/透明/置顶/点击穿透 |
+| [透明叠加窗](../systems/overlay-windows.md) | 显示窗点击穿透，位置校准窗接收拖拽输入 |
 | Profile | `ActiveProfileSnapshotPatch::Timer` 在保存设置时同步到当前 Profile 快照 |
 
 ### 持久化
@@ -154,10 +154,10 @@ flowchart TD
 | Command | 签名 | 说明 |
 |---------|------|------|
 | `timer_get_bootstrap` | `() -> TimerBootstrap` | 拉取完整快照（settings + runs + hotkey_error） |
-| `timer_save_settings` | `(settings: TimerSettings) -> TimerBootstrap` | 规范化并保存配置，重启热键监听，刷新透明窗口 |
+| `timer_save_settings` | `(settingsValue: TimerSettings, settingsRevision: number) -> TimerBootstrap` | 保存配置、重启热键、调度透明窗刷新 |
 | `timer_trigger` | `(timerIds: string[]) -> TimerBootstrap` | 手动/热键触发指定计时器 |
 | `timer_begin_position_selection` | `(groupId?: string) -> TimerSelectionOutcome` | 启动位置校准流程（async） |
-| `timer_position_commit` | `() -> TimerBootstrap` | 提交校准位置并持久化 |
+| `timer_position_commit` | `(settingsRevision: number) -> TimerBootstrap` | 提交校准位置并持久化 |
 | `timer_position_cancel` | `() -> void` | 取消校准，回滚位置 |
 | `timer_position_moved` | `(x, y) -> TimerRect` | 校准过程中实时更新暂存位置 |
 
@@ -180,7 +180,7 @@ flowchart TD
 | 调整 tick 频率 | `timer/mod.rs` 的 `start_tick_task`（`Duration::from_millis(250)`） |
 | 修改多段计时逻辑 | `timer/mod.rs` 的 `update_timer_runtime`、`multisegment_pool_ms`、`deduct_multisegment_pool`、`trigger_multisegment_runtime` |
 | 新增透明窗口行为 | `timer/mod.rs` 的 `ensure_overlay_window` / `ensure_display_windows` |
-| 新增 Tauri command | `timer/mod.rs`（`#[tauri::command]`）+ `src-tauri/src/lib.rs`（`generate_handler!`）+ `src-tauri/capabilities/default.json` |
+| 新增应用 Tauri command | 在 `timer/mod.rs` 定义并注册到 [Rust 入口](../../src-tauri/src/lib.rs) |
 | 新增事件 | `timer/events.rs`（常量）+ `src/lib/tauri-events.ts`（`TIMER_EVENTS`） |
 
 ## 关键源文件
@@ -199,6 +199,7 @@ flowchart TD
 | 前端类型 | `src/components/app/timer-types.ts` |
 | 前端表单转换 | `src/components/app/timer-utils.ts` |
 | 事件订阅 | `src/lib/tauri-events.ts` |
+
 ## 当前行为补充
 
 - 空的 enabled 分组不会创建 display WebView；至少有一个 enabled timer 的分组才需要透明显示窗口。

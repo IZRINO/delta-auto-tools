@@ -1,15 +1,14 @@
 # 配置系统
 
-多配置 Profile 系统（`src-tauri/src/profile/` + `src/hooks/use-profile.tsx` + `src/components/app/profile-*.tsx`）允许用户将既有工具与特勤处 settings 快照为命名配置并在运行时切换。切换 profile 时写入既有工具和特勤处 settings JSON 文件到磁盘，重载各工具内存状态（复用各工具的 `pub(crate)` 热键/窗口/emit 函数），重置计数器运行值；特勤处 scheduler 强制暂停并取消利润查询。写命令执行成功后 emit `profile://changed` 事件到 main 窗口，前端 `ProfileProvider` 监听该事件刷新 bootstrap。`ProfileBootstrap.settingsRevision` 随 Profile 切换递增；旧页面继续提交旧 revision 时，后端在写盘前拒绝。前端使用 `reloadNonce` 强制重挂载当前工具页，清除待处理的 autosave 定时器并重新获取配置。
+Profile 将七项工具设置保存为命名快照。切换时应用目标快照、更新工具状态，并重置计数器运行值。`settingsRevision` 拒绝旧页面写入，`reloadNonce` 使当前工具页重新加载配置。参见 [Profile 实现](../../src-tauri/src/profile/mod.rs)、[应用流程](../../src-tauri/src/profile/apply.rs) 和 [前端状态](../../src/hooks/use-profile.tsx)。
 
-顶栏 Profile 切换器提供新增、复制、重命名、删除、导入、导出入口。删除当前激活 Profile 会被拒绝；复制沿用当前运行态快照创建新 Profile 并切换到副本；导入/导出只处理单个 Profile JSON，导入时生成新 ID、刷新时间戳并加入列表，不自动切换当前运行态。
+顶栏 Profile 切换器提供新增、复制、重命名、删除、导入、导出。当前激活配置不可删除。复制从当前工具设置创建并激活副本。导入单个 Profile JSON 生成新 ID、更新时间戳并加入列表。参见 [切换器](../../src/components/app/profile-switcher.tsx) 和 [Profile 命令](../../src-tauri/src/profile/mod.rs)。
 
 ## 用途
 
-- 将既有工具与特勤处的当前内存 settings 快照为单个 `Profile`，存储在 `profile_settings.json`；字段 `specialOps` 缺失时兼容旧 Profile
-- 应用 profile 时先关闭多账号制作台更改并清掉 `special-ops-next-account` 热键，再写入各工具 settings 文件到磁盘并重载运行时状态而无需重启应用；否则走查「下一账号」与目标 Profile 识别热键撞键会在半截写盘后失败，重启再被 `start_runtime` 的 `?` 打死。特勤处运行中拒绝切换，应用成功后保持暂停，settings 使用 `.{name}.{pid}.{seq}.tmp` 唯一临时文件并串行替换目标 JSON，避免并发冲突或进程中断留下半截配置
-- 切换时重置计数器运行值为目标 profile 的 `start_value` 并持久化 `counter_state.json`
-- 主题独立于 profile，不打包进快照
+- `profile_settings.json` 中的 `ToolSettingsSnapshot` 包含 `morse`、`timer`、`counter`、`rapidfire`、`recognition`、`special_ops`、`practical_tools`。JSON 将后两项序列化为 `specialOps` 和 `practicalTools`。这些字段可省略，兼容旧快照。参见 [快照类型](../../src-tauri/src/profile/types.rs)。
+- `specialOps` 包含账号业务状态。校准参考图只保存路径。指纹密码、息屏、主题独立保存。参见 [快照采集](../../src-tauri/src/profile/mod.rs)、[特勤处](../features/special-ops.md)、[息屏](../features/privacy-screen.md) 和 [主题引擎](theme-engine.md)。
+- 特勤处运行中禁止切换。应用含 `specialOps` 的配置时自动暂停调度，取消联网利润查询。应用计数器快照时，将运行值重置为初始值并持久化。参见 [应用流程](../../src-tauri/src/profile/apply.rs) 和 [特勤处应用配置](../../src-tauri/src/special_ops/mod.rs#L1136)。
 
 ## 目录结构
 
@@ -34,13 +33,13 @@ src/components/app/
 
 | 抽象 | 路径 | 角色 |
 |------|------|------|
-| `ToolSettingsSnapshot` | `src-tauri/src/profile/types.rs` | 5 工具快照：`{ morse, timer, counter, rapidfire, recognition }` |
+| `ToolSettingsSnapshot` | [types.rs](../../src-tauri/src/profile/types.rs) | 七项工具设置快照 |
 | `Profile` | `src-tauri/src/profile/types.rs` | `{ id, name, created_at, updated_at, snapshot }`，命名配置 |
 | `ProfileSettings` | `src-tauri/src/profile/types.rs` | 持久化状态：`profiles`、`active_profile_id`、`next_profile_number` |
 | `ProfileState` | `src-tauri/src/profile/mod.rs` | 运行时持有者：`Mutex<ProfileSettings>` + `apply_lock` 串行化 Profile 应用 |
-| `SettingsCoordinator` | `src-tauri/src/settings.rs` | 同一 guard 串行化既有工具与特勤处保存及 Profile 切换，并校验 `settingsRevision` |
+| `SettingsCoordinator` | [settings.rs](../../src-tauri/src/settings.rs) | 串行化纳入 Profile 的工具保存和配置切换，校验 `settingsRevision` |
 | `LatestSaveQueue` | `src/hooks/autosave-queue.ts` | 每个工具最多一个 in-flight save，等待区只保留最新 snapshot/version |
-| `apply_snapshot_to_tools` | `src-tauri/src/profile/apply.rs` | 配置应用入口：先关掉走查热键 -> 停止会话 -> 校验并写既有工具与特勤处配置 -> 重载各工具 -> 重置计数器 -> 特勤处强制暂停并取消利润查询 -> 调度窗口刷新 |
+| `apply_snapshot_to_tools` | [apply.rs](../../src-tauri/src/profile/apply.rs) | 执行配置切换、应用工具状态并调度窗口刷新 |
 | `emit_profile_changed` | `src-tauri/src/profile/mod.rs` | 写命令成功后 emit `profile://changed` 到 main 窗口 |
 | `snapshot_current_settings` | `src-tauri/src/profile/mod.rs` | 从各工具内存 State 读取当前 settings |
 | `ProfileProvider` | `src/hooks/use-profile.tsx` | React context：bootstrap、事件监听、`reloadNonce` |
@@ -57,19 +56,14 @@ flowchart TD
     A["profile_apply(id)"] --> L["锁定 SettingsCoordinator"]
     L --> B["锁定 ProfileState，查找 snapshot，克隆，解锁"]
     B --> C["apply_snapshot_to_tools(snapshot)"]
-    C --> W["0. 关闭多账号制作台更改并清 special-ops-next-account 热键"]
-    W --> D["1. 停止所有会话：rapidfire/timer/counter stop_all"]
-    D --> E["2. 写既有工具与特勤处 settings 文件到磁盘"]
-    E --> F["3. 逐工具重载内存状态"]
-    F --> F1["morse: normalize → restart_hotkey → swap"]
-    F --> F2["timer: normalize → restart_hotkey → swap → emit_state"]
-    F --> F3["counter: normalize → restart_hotkey → swap → emit_state"]
-    F --> F4["rapidfire: normalize → restart_hotkey(force) → swap → emit_state"]
-    F --> F5["recognition: normalize → swap → restart_hotkey → restart_watchers → emit_state"]
-    F1 & F2 & F3 & F4 & F5 --> G["4. counter 重置运行值为 start_value + 持久化"]
-    G --> H["5. 调度 timer/counter/rapidfire 透明窗口 reconcile"]
-    H --> I["6. 更新 active_profile_id，保存 profile_settings.json"]
-    I --> J["7. settingsRevision + 1，释放 coordinator"]
+    C --> W["检查特勤处运行状态，释放走查热键"]
+    W --> D["停止连发器、计时器和计数器会话"]
+    D --> E["保存并应用摩斯、计时器、计数器、连发器、识别触发快照"]
+    E --> F["应用特勤处快照，暂停调度并取消利润查询"]
+    F --> G["应用实用小工具快照，更新热键和窗口"]
+    G --> H["调度计时器、计数器和连发器窗口刷新"]
+    H --> I["保存激活配置 ID"]
+    I --> J["递增 settingsRevision 后释放协调锁"]
 ```
 
 ### 前端重载机制
@@ -93,7 +87,9 @@ sequenceDiagram
 
 `reloadNonce` 是关键集成点：黑标壳 `BlackmarkShell` 与战地壳 `ConsoleShell` 的工具页容器 `key` 都包含该值。递增时 React 卸载当前页（清除 400ms autosave debounce 的 `setTimeout`），重新挂载新实例调用 `xxx_get_bootstrap` 加载新 profile 的 settings。
 
-每个工具页的 `useBootstrapForm` 持有独立 `LatestSaveQueue`。保存进行中出现多次编辑时，中间 snapshot 被覆盖，只在当前请求结束后提交最新 snapshot；当前保存失败也不会阻断最新 snapshot。每个请求同时快照 `ProfileBootstrap.settingsRevision`；position/region overlay commit 也携带该窗口初始化时取得的 revision。后端 `SettingsCoordinator::with_revision` 在同一 guard 内完成磁盘写入、工具 runtime 更新和 active Profile snapshot 更新。Profile 切换通过 `with_profile_change` 使用同一 guard，成功后递增 revision；若切换已产生副作用后失败，同样递增 revision，防止旧页面覆盖部分应用后的现场。
+接入 `useBootstrapForm` 的工具页各持有一个 `LatestSaveQueue`。在途保存结束后，只提交排队中的最新版本。纳入 Profile 的设置保存与对应 overlay 提交携带 `settingsRevision`。参见 [共享表单](../../src/hooks/use-bootstrap-form.ts) 和 [保存队列](../../src/hooks/autosave-queue.ts)。
+
+`SettingsCoordinator::with_revision` 在同一 guard 内校验 revision 并执行保存。Profile 切换通过 `with_profile_change` 使用同一 guard。切换成功或产生副作用后失败时均递增 revision。参见 [SettingsCoordinator](../../src-tauri/src/settings.rs)。
 
 共享表单保存还绑定发起时的 Profile 身份与有效期。原生页面先等待 Profile 身份就绪，再加载工具表单。切换期间同步阻止旧请求发送与重试，不等待 React 下一次 render；切换成功后使旧会话失效。卸载后，排队请求不再发出，在途响应不再更新旧页面。陈旧 revision 只允许在同一 Profile 且任务仍有效时刷新重试一次，刷新返回的身份必须直接核验，不能拿另一个 Profile 的 revision 重发旧数据。A → B → A 同样不能复活 A 的旧请求。
 
@@ -103,7 +99,7 @@ Profile 事件没有操作来源字段，重命名、导入、删除也会发送
 
 `profile_apply` 和 `profile_create_default` 串行执行：后端使用 `apply_lock` 防止并发切换互相覆盖；前端 `switchingProfileId` 在切换期间禁用 ProfileSwitcher 操作，避免启动装载期重复触发。
 
-Profile state 切换阶段只写文件、换内存状态、重启热键/watchers、emit 状态，不直接创建或更新透明窗口。`timer`、`counter`、`rapidfire` 的窗口刷新在 state 切换后通过 async task 调度；刷新失败只写日志，不回滚已切换的 Profile。
+`timer`、`counter`、`rapidfire` 在状态切换后调度窗口刷新任务，失败写入工具日志。实用小工具应用设置时同时协调进度窗和提示窗。参见 [快照应用](../../src-tauri/src/profile/apply.rs) 和 [实用小工具配置应用](../../src-tauri/src/practical_tools/mod.rs#L74)。
 
 切换过程写入 `profile` 日志，包含 `profile_id` 和 `elapsed_ms`，用于排查 state 切换耗时；窗口 reconcile 失败分别写入对应工具日志。
 
@@ -132,7 +128,7 @@ Profile state 切换阶段只写文件、换内存状态、重启热键/watchers
 
 ## 修改入口
 
-- 新增第 6 个工具到快照：在 `types.rs` 的 `ToolSettingsSnapshot` 添加字段（`#[serde(default)]`），更新 `snapshot_current_settings` 和 `build_default_snapshot`，在 `apply.rs` 添加 `apply_*_settings` 函数
+- 扩展快照字段时，同时检查 `ToolSettingsSnapshot`、`snapshot_current_settings`、`build_default_snapshot`、应用流程和旧快照兼容性。
 - 修改自动命名：编辑 `reserve_config_name`
 - 修改导入命名：编辑 `reserve_import_name`
 - 修改重载触发：编辑 `ProfileProvider` 的切换失效逻辑，以及两套壳组件中的 `key` 用法
@@ -141,7 +137,7 @@ Profile state 切换阶段只写文件、换内存状态、重启热键/watchers
 
 | 文件 | 用途 |
 |------|------|
-| `src-tauri/src/profile/mod.rs` | `ProfileState`、6 个命令、命名/导入导出、`emit_profile_changed` |
+| `src-tauri/src/profile/mod.rs` | `ProfileState`、配置命令、命名和导入导出 |
 | `src-tauri/src/profile/apply.rs` | 配置应用编排、各工具 `apply_*_settings`、窗口 reconcile 调度 |
 | `src-tauri/src/profile/events.rs` | `profile://changed` 事件名常量 |
 | `src-tauri/src/profile/types.rs` | `ToolSettingsSnapshot`、`Profile`、`ProfileSettings`、`ProfileBootstrap` |
@@ -149,5 +145,3 @@ Profile state 切换阶段只写文件、换内存状态、重启热键/watchers
 | `src/hooks/use-profile.tsx` | `ProfileProvider`：bootstrap、事件监听、`reloadNonce` |
 | `src/components/app/profile-switcher.tsx` | 顶栏配置切换下拉 |
 | `src/components/app/profile-utils.ts` | 工具函数 + 测试 |
-
-特勤处 `SpecialOpsSettings` 同时写入独立 `special_ops_settings.json` 与 Profile `specialOps` 快照。限时商品周期结果、交易行当日完成次数属于账号运行态，随快照保存；试运行结果保持内存态。Profile 不复制校准图片本体，仅保存参考图片路径。

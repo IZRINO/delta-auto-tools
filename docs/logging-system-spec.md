@@ -1,5 +1,8 @@
 # Delta Auto Tools 日志系统设计 Spec
 
+> [!NOTE]
+> 本文保留 2026-06-16 设计稿。文件位置、命令和轮转策略以[当前日志系统](../droid-wiki/systems/logging.md)为准。
+
 > 版本：v1.0  
 > 日期：2026-06-16
 

@@ -1,77 +1,73 @@
 # 部署与发布
 
-Delta Auto Tools 是 Windows 桌面应用，通过 GitHub Releases 以 NSIS 安装包分发。无服务器部署、无 Docker、无自动构建的 CI/CD 管线。Release 在本地构建后手动上传。
+Delta Auto Tools 通过 GitHub Releases 分发 Windows x64 NSIS 安装包。GitHub Actions 执行 Windows 质量门禁。安装包在本地构建并手动上传。[Tauri 主配置](../src-tauri/tauri.conf.json) · [CI 工作流](../.github/workflows/ci.yml)
 
 ## 构建
 
-### 前置条件
-
-Tauri 签名密钥对必须存在。运行 `scripts/setup-update-key.ps1` 一次生成。私钥保存到 `$HOME/.tauri/delta-auto-tools.key`（不入库），公钥写入 `tauri.conf.json` 的 `plugins.updater.pubkey`。
-
 ### 签名正式版构建
 
-```bash
-# 设置签名密钥（内容，非路径）
-$env:TAURI_SIGNING_PRIVATE_KEY = "<私钥内容>"
-# 可选：$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = "<密码>"
+正式版继续使用与 `plugins.updater.pubkey` 对应的私钥。首次设置密钥可运行 `.\scripts\setup-update-key.ps1`。它读取用户目录下的密钥，并将公钥写入 Tauri 配置。私钥留在仓库外。[密钥设置脚本](../scripts/setup-update-key.ps1)
 
-bun run tauri build
+未设密码的密钥可用签名脚本。它从 `%USERPROFILE%\.tauri\delta-auto-tools.key` 读取私钥，调用 `bun run tauri build`，构建日志写入 `build-output.log`。[签名构建脚本](../scripts/build-release.ps1)
+
+```powershell
+.\scripts\build-release.ps1
 ```
 
-或使用一键脚本：
+若密钥有密码，设置 `TAURI_SIGNING_PRIVATE_KEY` 为私钥内容，并设置 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 后运行 `bun run tauri build`。正式版安装包和签名位于：
 
-```bash
-scripts/build-release.ps1
-```
-
-产物：
 - `src-tauri/target/release/bundle/nsis/delta-auto-tools_<version>_x64-setup.exe`
 - `src-tauri/target/release/bundle/nsis/delta-auto-tools_<version>_x64-setup.exe.sig`
 
-### Beta 构建（无签名）
+### Beta 构建
 
-Beta 版本不需要签名。因为主配置开启了 `createUpdaterArtifacts` 并配置了 updater `pubkey`，beta 构建必须使用覆盖配置关闭 updater artifact：
+Beta 构建使用覆盖配置关闭 `bundle.createUpdaterArtifacts`，只生成 NSIS 安装包。[Beta 覆盖配置](../src-tauri/tauri.beta.conf.json)
 
-```bash
+```powershell
 bun run tauri build --config src-tauri/tauri.beta.conf.json
 ```
 
-仅产出 `.exe`（无 `.sig`）。
-
 ### latest.json
 
-签名构建后运行 `scripts/generate-latest-json.ps1`，从 `.sig` 文件生成 `latest.json`。这是 Tauri 更新器运行时拉取的清单文件。
+正式版构建后，用 PowerShell 7 运行生成脚本。脚本默认从 Cargo 读取版本，只选与版本匹配的安装包及其 `.sig`，并写入 `src-tauri/target/release/bundle/latest.json`。清单记录 UTC 发布时间、`windows-x86_64` 下载地址与签名，输出编码为 UTF-8 无 BOM。[更新清单脚本](../scripts/generate-latest-json.ps1)
+
+```powershell
+pwsh -File ./scripts/generate-latest-json.ps1
+```
 
 ## 版本编号
 
-版本遵循 SemVer。Beta 版本使用 `<major>.<minor>.<patch>-beta.<N>`（如 `0.17.0-beta.1`）。更新器做 SemVer 全序比较：同数值正式版 > beta，更高数值 > 更低数值，正式版不降级到 beta。
+Beta 版本格式为 `<major>.<minor>.<patch>-beta.<N>`。更新器按主、次、补丁版本号比较，同数值正式版高于预发布版。代码对同数值预发布后缀按字符串排序。[版本比较实现](../src-tauri/src/about/mod.rs#L190)
 
-三个版本源必须同步：`package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`。
+发布时同步 [package.json](../package.json)、[Cargo.toml](../src-tauri/Cargo.toml) 和 [tauri.conf.json](../src-tauri/tauri.conf.json)。若 Cargo 更新本包锁定记录，同时提交 `src-tauri/Cargo.lock`。Win32 应用清单的 `assemblyIdentity` 为独立字段，安装包和更新器使用 Tauri 包版本。[版本读取](../src-tauri/src/about/mod.rs#L177) · [应用清单](../src-tauri/windows/app.manifest)
 
 ## 发布流程
 
-1. 更新三个文件中的版本号
-2. 构建（正式版签名，Beta 版用 `src-tauri/tauri.beta.conf.json` 无签名构建）
-3. 提交，subject 为 `发布 v<version>`，正文包含 `变更：` 段列出实际变更
-4. 打 Tag：`git tag -a v<version> -m "发布 v<version>"` 并推送
-5. 创建 GitHub Release 并上传资产：
-   - **正式版**：3 个资产 - `.exe`、`.sig`、`latest.json`
-   - **Beta**：1 个资产 - 仅 `.exe`，加 `--prerelease` 标记
-6. 验证：`gh release view v<version> --json tagName,isDraft,isPrerelease,assets`
+1. 同步版本，运行 `bun run check`，如实记录失败项。
+2. 按通道构建并核对产物。正式版额外校验 `latest.json` 的版本、下载文件名和签名。
+3. 提交 `发布 v<version>`，在正文记录实际变更与验证结果。
+4. 创建版本标签 `git tag -a v<version> -m "发布 v<version>"`。确认发布后推送目标提交与标签。
+5. 创建 GitHub Release。正式版上传 `.exe`、`.sig` 和 `latest.json`。Beta 标记 `--prerelease`，只上传 `.exe`。
+6. 运行 `gh release view v<version> --json tagName,isDraft,isPrerelease,assets` 核对通道与资产。
+
+[v1.1.0 发布说明](../docs/releases/v1.1.0.md)记录了正式版构建结果及当时严格 Clippy 阶段的六项告警。
 
 ## 自动更新机制
 
-应用检查 `https://github.com/IZRINO/delta-auto-tools/releases/latest/download/latest.json` 获取更新。GitHub 的 `/releases/latest` 端点仅解析非 prerelease Release，因此 beta 用户不会被推送其他 beta；他们在下一个正式版发布时更新。
+正式版与 Beta 使用同一份正式通道端点 `https://github.com/IZRINO/delta-auto-tools/releases/latest/download/latest.json`。例如，仍运行 `1.0.0-beta.26` 的客户端可以升级到 `1.1.0`。Windows 更新安装模式为 `passive`。[Tauri 更新配置](../src-tauri/tauri.conf.json) · [更新命令](../src-tauri/src/about/mod.rs)
 
-Beta 构建使用与正式版相同的 stable 端点。因 `0.17.0-beta.5 < 0.17.0`（SemVer），beta 用户在 `0.17.0` 发布时会收到更新提示。
+## GitHub Wiki 更新
 
-## 网络与代理
+仓库中的 `droid-wiki/` 是 Wiki 内容来源。用相对路径连接仓库文件与 Wiki 页。同步脚本将各章写入扁平 slug，重写跨页链接，生成 `Home.md`、中文 `_Sidebar.md` 与旧音频页面的跳转说明。[Markdown 校验](how-to-contribute/testing.md#markdown-与-mermaid) · [Wiki 脚本](../scripts/wiki-docs.mjs)
 
-如 `git push` 或 `gh release` 因连接错误失败，设置本地代理环境变量：
+从仓库根目录运行，`$wikiDir` 指向本次临时克隆目录。
 
-```bash
-$env:HTTP_PROXY = "http://127.0.0.1:7897"
-$env:HTTPS_PROXY = "http://127.0.0.1:7897"
+```powershell
+$wikiDir = Join-Path $env:TEMP ('delta-auto-tools-wiki-' + [guid]::NewGuid())
+git clone https://github.com/IZRINO/delta-auto-tools.wiki.git $wikiDir
+bun scripts/wiki-docs.mjs sync $wikiDir
+git -C $wikiDir status --short
+git -C $wikiDir diff --stat
 ```
 
-`set` 命令中值后面不要留尾随空格（Windows cmd 会将其带入变量）。
+审阅 `git diff` 与 `git status`，包括 diff 统计中尚未显示的新页面。同步脚本只更新目标目录里的页面文件。维护者确认差异和校验结果后再提交、推送至 Wiki 仓库。

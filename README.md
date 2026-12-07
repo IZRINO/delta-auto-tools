@@ -3,7 +3,7 @@
 
   <h1>三角洲行动工具</h1>
 
-  <p>面向 Windows 的《三角洲行动》本地桌面工具箱（Delta Auto Tools），基于 Tauri 2、Rust 与 React 构建。<br />纯本地运行、无服务端、不保存 QQ 密码，集成多账号特勤处自动调度与局内实时辅助。</p>
+  <p>面向 Windows 的《三角洲行动》桌面工具（Delta Auto Tools），基于 Tauri 2、Rust 与 React 构建。<br />支持特勤处多账号任务调度、局内识别及透明计时与计数窗口。</p>
 
   <p>
     <a href="https://github.com/IZRINO/delta-auto-tools/releases"><img alt="Release" src="https://img.shields.io/github/v/release/IZRINO/delta-auto-tools?include_prereleases&style=flat-square&color=2f7cf6" /></a>
@@ -20,6 +20,7 @@
     <a href="#架构概览">架构概览</a> ·
     <a href="#快速开始">快速开始</a> ·
     <a href="#特勤处使用">特勤处使用</a> ·
+    <a href="https://github.com/IZRINO/delta-auto-tools/wiki">GitHub Wiki</a> ·
     <a href="#文档导航">文档导航</a> ·
     <a href="#赞助作者">赞助作者</a>
   </p>
@@ -30,21 +31,17 @@
 
 ## 为什么做三角洲行动工具
 
-多账号日常与局内反复手工操作很容易消耗精力：一方面要在多个 QQ 之间切号收取制作台、兑换子弹、巡检限时商品和购买交易行；另一方面局内解谜、计时、计数与连发往往依赖零散脚本，界面割裂，部分外部工具甚至要求托管账号凭据。
-
-这个项目将这两类重复劳动收敛进同一个克制、可审查的本地桌面应用，围绕三条硬约束展开：
-
-1. **纯本地运行与零凭据留存** — 没有账号体系，也没有服务端；所有配置与快照均以 JSON 文件保存在本机（`%APPDATA%\org.izrino.delta-auto-tools`）。工具不保存、不输入 QQ 密码，切号依赖 WeGame「记住密码」列表的本地 OCR 与剪贴板读取。
-2. **默认停在安全侧与可复盘调度** — 应用启动后特勤处默认保持暂停，须点击「继续」并通过前置检查后才接管调度。失败精确定位到具体制作台或子弹目标而不误伤整号，系统失败与紧急停止保留游戏现场供人工检查。
-3. **低干扰叠加窗与最小权限分区** — 局内透明窗口无边框、置顶、点击穿透，不抢占游戏输入焦点。Tauri 能力按主窗口、本地叠加窗、远程攻略页与隐藏利润查询 WebView 严格隔离（远程 WebView 零 IPC 权限），全局总开关可一键停用全部热键与自动化。
+- 配置与快照使用本机 JSON 文件。特勤处切号依赖 WeGame「记住密码」列表，通过 OCR 与剪贴板复核 QQ。工具不保存或输入 QQ 密码。利润筛选、攻略站点和更新检查需要联网。
+- 应用启动时特勤处处于暂停状态。点击「继续」并通过前置检查后启动调度。可定位的业务失败记录对应制作台或子弹目标，系统失败与紧急停止保留游戏现场。
+- 计时器、计数器和连发器的显示窗透明、置顶、点击穿透。攻略站点与 Moligod 查询使用权限列表为空的远程 WebView。全局总开关暂停受其控制的工具热键和自动化。
 
 ## 核心特性
 
 - **特勤处多账号闭环**：按序轮换多个 WeGame QQ 账号，覆盖登录、进游戏导航、四制作台（技术中心 / 工作台 / 制药台 / 防具台）收取重做、每日子弹兑换、限时商品检查（A → D 复位）与交易行购买；交易行排在全局最后执行，且购买期间如遇新到期制作会自动让位。
-- **可选联网利润筛选**：每日子弹兑换支持联网查询利润（主源 KKRB，仅主源整体失败时回退至 Moligod 无 IPC 隐藏 WebView），达标目标立即兑换，不达标当日轮空。
+- **可选联网利润筛选**：每日子弹兑换可查 KKRB 利润。主源整体失败时启用 Moligod 隐藏 WebView。截止前达到规则阈值的目标进入当前调度。截止阶段的补查和轮空规则见[特勤处说明](droid-wiki/features/special-ops.md)。
 - **局内识别与解谜辅助**：摩斯密码支持三区域二值化与连通域解码并自动输入；指纹密码内置 9 人档案纹路，名条通过 OCR 认人（失败回退图库匹配）后按 `1→N` 自动点击候选格；识别触发支持快捷键、参考图模板匹配与多区域识色，命中后依次执行音频、按键或点击。
 - **实用小工具（`v1.1.0` 新增）**：内置「自动全自动」（切枪后识别全自动图标并动态切换模拟连发，默认 `F6` 强制切换）与「爆破下包进度」（识别“已安装”提示或识色命中炸弹计时区触发透明倒计时进度条与末段预警）。
-- **原生 Win32 息屏遮罩**：独立线程渲染纯视觉遮罩，只挡画面不拦截键鼠与 `Alt+Tab`；开启后截屏自动由 `xcap` GDI 切换为 Windows Graphics Capture（WGC）配合 `WDA_EXCLUDEFROMCAPTURE` 透视下方画面，后台识别照常运行。
+- **原生 Win32 息屏遮罩**：遮罩在独立线程运行，键鼠仍可操作下层窗口。识别触发及复用其截图逻辑的实用小工具在息屏时切换至 Windows Graphics Capture（WGC），利用 `WDA_EXCLUDEFROMCAPTURE` 排除遮罩。
 - **双视觉壳层与主题**：支持在「夜航黑标」（默认，底栏 dock）与「战地控制台」（左侧 Index Rail，内置黑红、暗橄榄琥珀、浅蓝红调三套主题及自定义 token 覆盖）之间切换。
 - **多配置快照与防串写**：支持多套 Profile 快照的新建、切换、复制、删除与单配置导入导出（覆盖摩斯、计时器、计数器、连发器、识别触发、特勤处与实用小工具）；保存采用 400ms 防抖、原子写盘、配置身份绑定与 `settingsRevision` 校验，防止切换时旧请求串写。
 
@@ -55,12 +52,12 @@
 | **特勤处** | 三角洲 | 自动调度 + 校准 / 运行提示窗 | 多 QQ 轮换登录、四制作台批处理、每日子弹兑换、联网利润筛选、限时商品检查、交易行购买、24 小时任务时间轴与单项人工校正 | [使用教程](docs/特勤处使用教程.md) · [模块说明](droid-wiki/features/special-ops.md) |
 | **摩斯密码** | 三角洲 | 全局热键 + 区域框选叠加窗 | 截取 3 个报码区域，二值化轮廓解码为 `0–9` 并自动输入，支持独立总开关与附加点击 / 按键动作 | [模块说明](droid-wiki/features/morse.md) |
 | **指纹密码** | 三角洲 | 全局热键 + 区域框选叠加窗 | 框选名条与九宫格，名条 OCR 认人（失败回退图库匹配），按 `A/B/C` 档位 NCC 匹配内置 9 人档案指纹并按序点击；支持独立总开关 | [模块说明](droid-wiki/features/fingerprint.md) |
-| **实用小工具** | 三角洲 | 独立总开关 + 透明悬浮窗 | 「自动全自动」按切枪图标识别切换模拟连发（`F6` 强制切换）；「爆破下包进度」识图 / 识色触发倒计时进度条与预警 | [v1.1.0 说明](docs/releases/v1.1.0.md#新增实用小工具) |
+| **实用小工具** | 三角洲 | 独立总开关 + 透明悬浮窗 | 「自动全自动」按切枪图标识别切换模拟连发（`F6` 强制切换）；「爆破下包进度」识图 / 识色触发倒计时进度条与预警 | [模块说明](droid-wiki/features/practical-tools.md) |
 | **计时器** | 局内辅助 | 全局热键 + 透明显示 / 定位窗 | 多分组倒计时卡片，`250ms` tick 循环，点击穿透透明读数 | [模块说明](droid-wiki/features/timer.md) |
 | **计数器** | 局内辅助 | 全局热键 + 透明显示 / 定位窗 | 多分组计数卡片，运行态独立持久化至 `counter_state.json`，点击穿透透明读数 | [模块说明](droid-wiki/features/counter.md) |
 | **连发器** | 局内辅助 | 按住触发（单键 / 组合键）+ 透明窗 | 每会话独立 OS worker 线程，支持间隔、按住抖动、启动抖动、最小间距、奇数补齐开关与屏蔽触发键本身 | [模块说明](droid-wiki/features/rapidfire.md) |
 | **识别触发** | 工作台 | 快捷键 / 区域识图 / 多区域识色 | 触发源与效果解耦，命中后按序执行音频播放、按键模拟或点击；截屏与 NCC 匹配经全局 `Semaphore(2)` 限流 | [模块说明](droid-wiki/features/recognition.md) |
-| **息屏** | 工作台 | 独立线程 Win32 原生遮罩 | 遮挡屏幕画面但透传键鼠与 `Alt+Tab`，配合 WGC 透视截屏维持后台识别 | [架构说明](droid-wiki/overview/architecture.md) |
+| **息屏** | 工作台 | 独立线程 Win32 原生遮罩 | 保留下层窗口的键鼠操作。识别触发和实用小工具的共享截图路径可切换至 WGC | [模块说明](droid-wiki/features/privacy-screen.md) |
 | **攻略网站** | 工作台 | 内嵌远程 WebView | 主窗口内浏览与管理常用攻略站，无需另开浏览器；远程内容零 IPC 权限 | [模块说明](droid-wiki/features/strategy.md) |
 | **收藏夹** | 收藏 | 主窗口聚合视图 | 汇总置顶的计时器、计数器与连发器卡片，点击直达对应页面并高亮定位 | [功能索引](droid-wiki/features/index.md) |
 
@@ -136,7 +133,7 @@ flowchart TB
 
 - **正式版**：随附 `.exe.sig` minisign 签名与 `latest.json` 清单，现有用户可在应用内「设置 → 关于」检查并更新。
 - **Beta 预发布版**：仅提供无签名 `.exe`；应用内检查更新仍指向正式版端点，发布更高或同号正式版时自动提示升级。
-- **运行权限**：程序清单声明了 `requireAdministrator`，启动时会触发一次 UAC，用于全局热键钩子、输入模拟及 WeGame 切号免重复提权。
+- **运行权限**：程序清单声明 `requireAdministrator`，Windows 启动应用时按 UAC 设置请求管理员权限。[应用清单](src-tauri/windows/app.manifest)
 
 ### 2. 从源码构建与运行
 
@@ -174,8 +171,8 @@ bun run check          # 执行 scripts/check.ps1 全量质量门禁
 # 正式版签名构建（产出 .exe 与 .exe.sig）
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 
-# 生成 Tauri 更新器清单 latest.json
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\generate-latest-json.ps1
+# 用 PowerShell 7 生成 Tauri 更新器清单 latest.json
+pwsh -File ./scripts/generate-latest-json.ps1
 
 # Beta 预发布版无签名构建（仅产出 .exe）
 bun run tauri build --config src-tauri/tauri.beta.conf.json
@@ -195,7 +192,7 @@ bun run tauri build --config src-tauri/tauri.beta.conf.json
   2. 填写默认制作台时长（1 分钟至 168 小时）、制作物品选择点击点与每日子弹目标（普通子弹排在赛季子弹前）。
   3. 添加待轮换的 QQ 账号，按需开启单账号独立设置。
   4. 完成点击区域、识别区域与参考图校准，对所有必需模板点击「测试」直至通过。
-  5. 依次执行登录、导航、制作、子弹与限时商品试运行。
+  5. 依次执行已配置业务的试运行。交易行试运行可能实际买入，开始前核对点击点和最高价。
   6. 按每个账号当前真实进度完成一次人工校正。
   7. 点击「继续」，通过前置检查后将到期任务交给自动调度。
 - 执行期间会占用键鼠，请先关闭可能遮挡游戏或 WeGame 的窗口；紧急停止热键仅在特勤处操作期间生效。
@@ -206,16 +203,16 @@ bun run tauri build --config src-tauri/tauri.beta.conf.json
 
 | 主题 | 文档 |
 | --- | --- |
-| **入门与发布** | [特勤处使用教程](docs/特勤处使用教程.md) · [Wiki 概览](droid-wiki/overview/index.md) · [快速上手](droid-wiki/overview/getting-started.md) · [部署与发布](droid-wiki/deployment.md) · [v1.1.0 更新说明](docs/releases/v1.1.0.md) |
+| **入门与发布** | [特勤处使用教程](docs/特勤处使用教程.md) · [仓库 Wiki 概览](droid-wiki/overview/index.md) · [GitHub Wiki](https://github.com/IZRINO/delta-auto-tools/wiki) · [快速上手](droid-wiki/overview/getting-started.md) · [部署与发布](droid-wiki/deployment.md) · [版本记录](CHANGELOG.md) · [v1.1.0 更新说明](docs/releases/v1.1.0.md) |
 | **架构与决策** | [系统架构](droid-wiki/overview/architecture.md) · [术语表](droid-wiki/overview/glossary.md) · [ADR 决策记录](docs/adr) · [项目审计报告](docs/audits/2026-10-20-project-audit.md) · [日志系统 Spec](docs/logging-system-spec.md) · [开发规范与约定](droid-wiki/how-to-contribute/patterns-and-conventions.md) · [AGENTS.md](AGENTS.md) |
-| **功能模块** | [功能索引](droid-wiki/features/index.md) · [特勤处](droid-wiki/features/special-ops.md) · [摩斯密码](droid-wiki/features/morse.md) · [指纹密码](droid-wiki/features/fingerprint.md) · [识别触发](droid-wiki/features/recognition.md) · [连发器](droid-wiki/features/rapidfire.md) · [计时器](droid-wiki/features/timer.md) · [计数器](droid-wiki/features/counter.md) · [攻略网站](droid-wiki/features/strategy.md) · [关于与更新](droid-wiki/features/about.md) |
+| **功能模块** | [功能索引](droid-wiki/features/index.md) · [特勤处](droid-wiki/features/special-ops.md) · [摩斯密码](droid-wiki/features/morse.md) · [指纹密码](droid-wiki/features/fingerprint.md) · [实用小工具](droid-wiki/features/practical-tools.md) · [识别触发](droid-wiki/features/recognition.md) · [连发器](droid-wiki/features/rapidfire.md) · [计时器](droid-wiki/features/timer.md) · [计数器](droid-wiki/features/counter.md) · [息屏](droid-wiki/features/privacy-screen.md) · [攻略网站](droid-wiki/features/strategy.md) · [关于与更新](droid-wiki/features/about.md) |
 | **底层系统与参考** | [系统索引](droid-wiki/systems/index.md) · [工具基座](droid-wiki/systems/tool-base.md) · [同步基座](droid-wiki/systems/sync-tool.md) · [热键系统](droid-wiki/systems/hotkeys.md) · [按键吞噬](droid-wiki/systems/key-suppressor.md) · [透明叠加窗](droid-wiki/systems/overlay-windows.md) · [配置快照](droid-wiki/systems/profile-system.md) · [主题引擎](droid-wiki/systems/theme-engine.md) · [配置项参考](droid-wiki/reference/configuration.md) · [依赖清单](droid-wiki/reference/dependencies.md) |
 
 ## 免责声明与许可
 
 三角洲行动工具为独立开源项目，与《三角洲行动》、WeGame 及相关发行方无任何关联或背书。本项目仅供个人学习与本地辅助研究，使用自动化或输入模拟工具可能违反游戏服务条款，请自行评估并承担相应风险。
 
-内置指纹锁 9 人档案纹路图来自 [Binbin-miao/DeltaForcePwdTool](https://github.com/Binbin-miao/DeltaForcePwdTool)（GPL-3.0），纹路截自游戏局内指纹锁，版权归游戏发行方所有，详见 [`src-tauri/resources/fingerprint/SOURCE.txt`](src-tauri/resources/fingerprint/SOURCE.txt)（仅含指纹图，不含名条）。
+随包分发的主要依赖与内置指纹锁纹路图来源见[第三方声明](THIRD_PARTY_NOTICES.md)。
 
 源代码基于 [GNU General Public License v2.0 或更高版本 (GPL-2.0-or-later)](LICENSE) 开源。
 

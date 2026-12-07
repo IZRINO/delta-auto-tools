@@ -1,17 +1,21 @@
 # 主题引擎
 
-主题引擎（`src-tauri/src/theme/` + `src/hooks/use-theme.tsx` + `src/components/app/theme-*.tsx`）提供运行时切换 CSS 变量调色板的能力。内置 3 套 daisyUI 主题，支持基于内置主题派生的用户自定义主题，以及临时 `overrides` 用于实时调色。主题持久化到 `theme_settings.json`，通过 `theme://changed` 事件推送到前端，前端原子地写入 `document.documentElement.style` 作为内联 CSS 变量（覆盖 `App.css` `:root` 默认值）。
+战地控制台通过 CSS 变量切换 daisyUI 配色。它包含三套内置主题，可添加自定义主题或按 token 覆盖。设置保存到 `theme_settings.json`。前端收到 `theme://changed` 后更新根节点内联 CSS 变量。参见 [后端实现](../../src-tauri/src/theme/mod.rs) 和 [ThemeProvider](../../src/hooks/use-theme.tsx)。
 
 ## 用途
 
 - 定义 3 套内置主题（`olive-amber`、`valentine`、`arctic-blue`），默认主题为 `valentine`
 - 主题 token 采用 daisyUI 命名体系：`--color-base-*`、`--color-primary`、`--color-error`、`--radius-*`、`--border`、`--depth`、`--noise`
-- 允许用户自定义主题（`builtin: false`），与内置主题一同存储在 `theme_settings.json`
+- `theme_settings.json` 保存当前主题 ID、自定义主题和覆盖值。内置主题由后端定义。
 - 支持临时 `overrides`：在激活主题之上按 token 打补丁，用于实时预览，独立于主题定义持久化
 - Rust 侧合并主题 tokens + overrides 为扁平 `merged_tokens` 列表，通过 `theme://changed` emit，前端逐条写入 `document.documentElement.style.setProperty(key, value)`
 - 主题独立于配置系统（主题不打包进快照）
-- **配色主题 ≠ 界面世界。** `olive-amber` / `valentine` / `arctic-blue` 只给战地控制台换 28 个 daisyUI token。黑标是另一条主窗口线路（壳、字、导航、组件全部不同），权威在 `DESIGN.md` 的 World B，视觉收口在 `blackmark-demo.html`。禁止用换色冒充黑标。overlay 窗口不吃黑标 token。
-- **界面世界持久化。** `UiWorld`（`console` | `blackmark`）写 `localStorage` 键 `delta-auto-tools:ui-world`；黑标色相 `UiScheme`（`night` | `day`）写 `delta-auto-tools:ui-scheme`。两者都不进 `theme_settings.json`，也不进 Profile。默认黑标、夜航。显式选过战地的人继续战地。黑标顶栏日月按钮切换夜航/日间；日间把 daisyUI `--color-base-*` 接到 `--bm-*`，避免卡片仍吃战地暗色。overlay（`src/lib/overlay-windows.ts` 名单）强制当战地：不写 `data-ui-world` / `data-scheme`，根节点继续打落盘 daisyUI token。黑标切进来时 `presentThemeSession` **清掉**根节点 inline token，壳用 `--bm-*`，禁止把黑标映射进 28 个 daisyUI key。
+
+## 双壳层
+
+夜航黑标为主窗口默认壳，使用 `--bm-*` 样式，支持夜航和日间。切入黑标时，前端清除战地主题内联 token。overlay 窗口固定使用战地主题。参见 [设计规范](../../DESIGN.md)、[主题应用](../../src/components/app/theme-utils.ts) 和 [mode 名单](../../src/lib/overlay-windows.ts)。
+
+`localStorage` 中的 `delta-auto-tools:ui-world` 保存壳层，`delta-auto-tools:ui-scheme` 保存黑标夜航或日间偏好。它们与 `theme_settings.json`、Profile 分开。参见 [前端偏好类型](../../src/components/app/theme-types.ts)。
 
 ## 目录结构
 
@@ -40,8 +44,8 @@ src/components/app/
 |------|------|------|
 | `ThemeTokenOverride` | `src-tauri/src/theme/types.rs` | `{ key, value }`，一个 CSS 变量。`key` 必须以 `--` 开头 |
 | `ThemeDefinition` | `src-tauri/src/theme/types.rs` | `{ id, name, builtin, tokens }`，一套完整主题 |
-| `ThemeSettings` | `src-tauri/src/theme/types.rs` | 持久化状态：`active_theme_id`、`custom_themes`、`overrides` |
-| `ThemeBootstrap` | `src-tauri/src/theme/types.rs` | 一次性 payload：`active_theme_id`、`builtin_themes`、`custom_themes`、`overrides`、`merged_tokens` |
+| `ThemeSettings` | `src-tauri/src/theme/types.rs` | JSON 字段 `activeThemeId`、`customThemes`、`overrides` |
+| `ThemeBootstrap` | `src-tauri/src/theme/types.rs` | 包含已激活主题、内置和自定义主题、覆盖值及 `mergedTokens` |
 | `ThemeState` | `src-tauri/src/theme/mod.rs` | 运行时持有者：`Mutex<ThemeSettings>`。不走 `ToolState<T>` |
 | `merge_theme_tokens` | `src-tauri/src/theme/apply.rs` | 纯函数：theme.tokens 为基底，overrides 替换同 key、追加新 key |
 | `builtin_themes()` | `src-tauri/src/theme/builtins.rs` | 返回 3 套 daisyUI 内置主题的 `Vec<ThemeDefinition>` |
@@ -59,7 +63,7 @@ sequenceDiagram
     participant DOM as document.documentElement
     FE->>RUST: invoke("theme_get_bootstrap")
     RUST-->>FE: ThemeBootstrap { mergedTokens }
-    FE->>DOM: applyThemeTokens(mergedTokens) → setProperty per token
+    FE->>DOM: 按窗口类型应用或清除内联 token
     FE->>FE: localStorage.setItem(THEME_STORAGE_KEY, {activeThemeId})
 ```
 
@@ -74,13 +78,13 @@ sequenceDiagram
 
 ### 内置主题
 
-3 套主题定义相同的 daisyUI token key 集合。`--border` 是 daisyUI 边框宽度，不再表示边框颜色；旧组件生成器/工业 token 不再作为迁移桥接层存在。
+三套内置主题各定义 28 个同名 daisyUI token，其中 20 个用于配色，8 个用于结构与效果。`--border` 表示边框宽度。参见 [实际主题定义](../../src-tauri/src/theme/builtins.rs)。
 
 | ID | 名称 | 特征 |
 |----|------|------|
-| `olive-amber` | 橄榄琥珀 | 暗橄榄绿背景，琥珀主色 |
-| `valentine` | 黑红控制台 | 默认主题，深色背景，铜缝，曳光红只作强调 |
-| `arctic-blue` | 极地蓝红 | 浅蓝背景，红色主色 |
+| `valentine` | 黑红 | 默认主题，深灰背景，红色主色 |
+| `olive-amber` | 暗橄榄琥珀 | 暗橄榄绿背景，琥珀主色 |
+| `arctic-blue` | 浅蓝红调 | 浅蓝背景，红色主色 |
 
 ### 导入导出
 
@@ -90,7 +94,7 @@ sequenceDiagram
 
 - `src-tauri/src/lib.rs`：`theme::initialize()` 在 `setup` 中调用，4 个命令注册到 `generate_handler![]`
 - `src/App.css`：`:root` 和 `@theme inline` 定义回退 token 值，运行时内联样式覆盖
-- `src/main.tsx`：`ThemeProvider` 包裹应用
+- `src/App.tsx` 的 `App` 组件提供 `ThemeProvider`
 - `src/components/app/settings-page.tsx`：`SettingsDialog` 在主题 Tab 挂载 `ThemePanel`（战地）；黑标设置是 dock 整页
 - `src/lib/overlay-windows.ts`：`?mode=` overlay 名单，供 `App.tsx` 与 `ThemeProvider` 共用
 - [配置系统](profile-system.md)：主题与界面世界显式不参与 profile 快照

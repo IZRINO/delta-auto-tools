@@ -1,9 +1,12 @@
 # 工业粗粝风 UI 重构文档
 
+> [!WARNING]
+> 历史归档。本文记录工业粗粝风重构时的界面约束，包含后来在 `v0.15.0` 移除的 Delta 模块。当前界面以 [DESIGN.md](../DESIGN.md) 和 [系统架构](../droid-wiki/overview/architecture.md) 为准。
+
 ## 1. 目标
 
 桌面主界面曾采用 **Swiss Industrial Print × Declassified Tactical Control Board**：工业纸面、粗黑结构线、巨型模块标题、密集
-telemetry、机械标签和单一航空红焦点。当前 UI 正在迁移到 daisyUI token 体系；本文只保留历史重构边界。
+telemetry、机械标签和单一航空红焦点。这份设计稿早于当前的双壳层与 daisyUI 约定。
 
 本次重构只改变视觉框架与 JSX 布局，不改变工具行为、数据流、Tauri command、窗口入口或透明窗口核心约束。
 

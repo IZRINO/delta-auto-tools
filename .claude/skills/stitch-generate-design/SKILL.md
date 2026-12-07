@@ -251,7 +251,7 @@ versions to ensure the local files reflect the latest edits.
 After downloading assets, update `.stitch/metadata.json` to reflect any changes
 (e.g., updated screen titles or new screen IDs from the edit). The metadata
 file tracks all screens, their device types, and design system info. See the
-**manage-design-system** skill's `examples/metadata.json` for the format.
+[Stitch metadata schema](../stitch-loop/SKILL.md#stitchmetadatajson-schema).
 
 #### 7. Verify and Repeat
 

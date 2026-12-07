@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-09-22T00:00:00Z",
-  "commitHash": "dc65efde96d739ce6a760028443e7baa4678c76f",
+  "generatedAt": "2026-12-07T01:20:38Z",
+  "commitHash": "c0a76acc93e1bf6b58c04b156e838a7b2331aad8",
   "branch": "master",
-  "pageCount": 37,
+  "pageCount": 40,
   "topLevelSections": [
     "overview",
     "by-the-numbers",
@@ -35,7 +35,10 @@
     "features/timer.md",
     "features/counter.md",
     "features/rapidfire.md",
-    "features/audio.md",
+    "features/recognition.md",
+    "features/special-ops.md",
+    "features/practical-tools.md",
+    "features/privacy-screen.md",
     "features/strategy.md",
     "features/about.md",
     "systems/index.md",

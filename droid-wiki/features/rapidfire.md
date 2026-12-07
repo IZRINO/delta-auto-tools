@@ -10,10 +10,13 @@
 
 ```text
 src-tauri/src/rapidfire/
-├── mod.rs           # 模块入口、Tauri command、状态、session 管理、热键回调、worker 线程
+├── mod.rs           # 模块入口、状态、session 管理、热键回调、worker 线程
+├── commands.rs      # Tauri command
 ├── types.rs         # RapidfireSettings / RapidfireCard / RapidfireGroup / RapidfireBootstrap 等
 ├── settings.rs      # 设置加载与持久化（rapidfire_settings.json）
-└── events.rs        # 事件名常量
+├── events.rs        # 事件名常量
+├── keys.rs          # 键位和尺寸校验
+└── overlay.rs       # 显示窗与位置窗管理
 
 src/components/app/
 ├── rapidfire-page.tsx   # 前端页面（Bootstrap/Form 双状态 + autosave）
@@ -24,10 +27,12 @@ src/components/app/
 
 | 文件 | 说明 |
 |------|------|
-| `src-tauri/src/rapidfire/mod.rs` | 模块入口，定义 `RapidfireLogic`、`RapidfireState`、`SyncToolLogic` 实现、所有 `#[tauri::command]`、session worker 线程、热键 hold 回调、透明窗口管理 |
+| `src-tauri/src/rapidfire/mod.rs` | `RapidfireLogic`、`RapidfireState`、`SyncToolLogic`、session worker 与 hold 回调 |
+| [commands.rs](../../src-tauri/src/rapidfire/commands.rs) | 配置、停止和位置命令 |
+| [overlay.rs](../../src-tauri/src/rapidfire/overlay.rs) | 窗口管理 |
 | `src-tauri/src/rapidfire/types.rs` | 所有对外序列化结构体（均使用 `#[serde(rename_all = "camelCase")]`），含旧配置兼容反序列化逻辑 |
 | `src-tauri/src/rapidfire/settings.rs` | `load_settings` / `save_settings`，持久化到 `rapidfire_settings.json`，空卡片时自动补默认卡片 |
-| `src-tauri/src/rapidfire/events.rs` | 事件名常量 `STATE_CHANGED` / `HOTKEY_ERROR` |
+| `src-tauri/src/rapidfire/events.rs` | 状态、运行态和热键事件名 |
 | `src/components/app/rapidfire-page.tsx` | 前端页面，使用 `useBootstrapForm` + autosave + 拖拽排序 |
 | `src/components/app/rapidfire-types.ts` | 前端类型、`rapidfireSettingsToForm` / `parseRapidfireSettingsForm` 转换、键位归一化、状态徽章文案 |
 
@@ -206,7 +211,7 @@ worker 每次开火只更新内存 count。`RapidfireLogic.last_runs_emit_at` �
 | 新增 Tauri command | `mod.rs` 定义 `#[tauri::command]` + 注册到 `src-tauri/src/lib.rs` 的 `generate_handler![]` + `src-tauri/capabilities/default.json` |
 | 新增事件 | `events.rs` 定义常量 + 前端 `src/lib/tauri-events.ts` 的 `RAPIDFIRE_EVENTS` |
 | 调整透明窗口管理 | `mod.rs` 的 `ensure_overlay_window` / `ensure_overlay_window_for_group` / `display_label_for_group` / `display_height` |
-| 调整位置设置流程 | `mod.rs` 的 `PendingRapidfirePosition` / `rapidfire_begin_position_selection` / `rapidfire_position_commit` / `rapidfire_position_cancel` / `rapidfire_position_moved` |
+| 调整位置设置流程 | `mod.rs` 的 `PendingRapidfirePosition` 与 [commands.rs](../../src-tauri/src/rapidfire/commands.rs) 的位置命令 |
 | 调整按键映射 | `mod.rs` 的 `parse_target_key` / `target_fire_plan` / `press_release_target_key` |
 | 调整按键抑制 | `mod.rs` 的 `handle_key_down` / `handle_key_up` 中的 `suppress_key` / `unsuppress_key` / `stop_suppressor` 逻辑 |
 
@@ -218,7 +223,7 @@ worker 每次开火只更新内存 count。`RapidfireLogic.last_runs_emit_at` �
 | `rapidfire_save_settings` | 归一化并保存设置，重启热键监听，停止已移除/禁用卡片的 session，清理抑制状态，更新透明窗口，同步 profile 快照 |
 | `rapidfire_stop` | 停止所有 session（Cancel），清理抑制，返回新 bootstrap |
 | `rapidfire_begin_position_selection` | 启动位置设置会话，创建位置校准窗口，返回 `RapidfireSelectionOutcome` |
-| `rapidfire_position_commit` | 提交暂存位置，持久化设置，销毁位置窗口，同步 profile 快照 |
+| `rapidfire_position_commit` | 校验 `settingsRevision`，提交暂存位置并更新 Profile |
 | `rapidfire_position_cancel` | 取消位置设置，恢复原始位置，销毁位置窗口 |
 | `rapidfire_position_moved` | 位置设置窗口拖动时实时更新暂存位置与窗口坐标 |
 

@@ -1,10 +1,10 @@
 # 工具基座
 
-`src-tauri/src/tool_base.rs` 中的工具基座层为每个工具模块提供共享泛型状态、bootstrap 构造与 mutex 错误处理。settings 持久化仍由各工具的 `settings.rs` 和 command 流程负责。
+`ToolState<T>` 为接入 `ToolLogic` 的模块提供泛型状态、bootstrap 构造和 mutex 错误处理。各模块负责自己的持久化。参见 [工具基座源码](../../src-tauri/src/tool_base.rs)。
 
 ## 用途
 
-- 为所有工具模块提供统一泛型状态、bootstrap 构造和错误返回逻辑
+- 复用泛型状态、bootstrap 构造和错误返回逻辑
 - 通过 `ToolLogic` trait 约定工具实现契约，通过 `ToolState<T>` 封装共享运行时状态
 - 统一 mutex 损坏时的中文错误返回
 
@@ -29,16 +29,18 @@ graph TD
     Alias --> Cmd["morse_get_bootstrap command<br/>调用 get_bootstrap&lt;MorseLogic&gt;"]
 ```
 
-访问内部状态始终通过 `state.lock_inner()`，它返回 `Result<MutexGuard<ToolStateInner<T>>, String>`。如果 mutex 中毒，会返回中文错误字符串，如 `"摩斯状态已损坏"`。
+`state.lock_inner()` 获取内部状态，返回 `Result<MutexGuard<ToolStateInner<T>>, String>`。mutex 中毒时，返回「摩斯状态已损坏」等模块错误。参见 [锁实现](../../src-tauri/src/tool_base.rs#L59)。
 
 ## Trait 契约
 
 ```rust
 pub trait ToolLogic: Send + 'static {
-    type Settings: Serialize + Deserialize + Default + Clone + Send + 'static;
+    type Settings: Serialize + for<'de> Deserialize<'de> + Default + Clone + Send + 'static;
     type Bootstrap: Serialize + Send + 'static;
     const NAME: &'static str;
-    fn build_bootstrap(inner: &ToolStateInner<Self>) -> Self::Bootstrap;
+    fn build_bootstrap(inner: &ToolStateInner<Self>) -> Self::Bootstrap
+    where
+        Self: Sized;
     fn emit_state<R: Runtime>(app: &AppHandle<R>, bootstrap: &Self::Bootstrap);
 }
 ```
@@ -48,9 +50,11 @@ pub trait ToolLogic: Send + 'static {
 ## 使用者
 
 - `MorseState = ToolState<MorseLogic>` - [Morse](../features/morse.md)
+- `FingerprintState = ToolState<FingerprintLogic>` - [指纹密码](../features/fingerprint.md)
 - `TimerState` 包装 `ToolState<TimerLogic>` 外加一个 `tick_task` 句柄 - [计时器](../features/timer.md)
 - `CounterState` 包装 `ToolState<CounterLogic>` - [计数器](../features/counter.md)
 - `RapidfireState = ToolState<RapidfireLogic>` - [连发器](../features/rapidfire.md)
+- `RecognitionState = ToolState<RecognitionLogic>` - [识别触发](../features/recognition.md)
 
 > 计时器/计数器/连发器还在 ToolBase 之上扩展了 [同步工具基座](sync-tool.md)，共享分组/热键/位置等生命周期逻辑。
 

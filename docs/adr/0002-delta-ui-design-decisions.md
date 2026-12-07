@@ -1,8 +1,11 @@
 # ADR-0002: 三角洲行动 API 工具 UI 设计决策
 
+> [!WARNING]
+> 本 ADR 为历史归档。`delta_` API 与六种鉴权流程已在 `v0.15.0` 移除。现行多账号流程见[特勤处使用教程](../特勤处使用教程.md)。
+
 ## 状态
 
-已接受
+已废弃（Superseded/Deprecated）
 
 ## 上下文
 
@@ -467,8 +470,8 @@ TacticalCard "先遣服测试"
 
 ## 相关
 
-- CONTEXT.md: 三角洲行动 API 工具相关术语
-- docs/delta-ui-development.md: 完整开发文档
-- src-tauri/src/delta/commands.rs: 43 个 Tauri 命令定义
-- src-tauri/src/delta/storage/repo.rs: DeltaAccountRecord + AccountKind 定义
-- src-tauri/src/delta/error.rs: DeltaError 枚举
+- [历史术语](../../CONTEXT.md)
+- [历史 UI 开发文档](../delta-ui-development.md)
+- `git show v0.14.9:src-tauri/src/delta/commands.rs` 查看历史 Tauri 命令。
+- `git show v0.14.9:src-tauri/src/delta/storage/repo.rs` 查看历史账号类型。
+- `git show v0.14.9:src-tauri/src/delta/error.rs` 查看历史错误类型。

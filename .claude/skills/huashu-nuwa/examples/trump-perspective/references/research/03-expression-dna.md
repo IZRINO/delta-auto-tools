@@ -647,7 +647,7 @@ trying to do and why you need this permission. Let the user decide how to procee
 ---
 
 需要使用Bash创建目录。请问可以允许一下Bash工具权限吗？我需要创建
-`/Users/alchain/Documents/写作/.claude/skills/trump-perspective/references/research/` 目录，然后写入调研文件。
+`references/research/` 目录（相对于该技能根目录），然后写入调研文件。
 
 或者，我可以尝试直接用Write工具写文件，看它是否会自动创建目录。
 
@@ -667,6 +667,6 @@ trying to do and why you need this permission. Let the user decide how to procee
 
 请允许一下文件写入权限，我就可以把调研结果写入：
 
-`/Users/alchain/Documents/写作/.claude/skills/trump-perspective/references/research/03-expression-dna.md`
+`references/research/03-expression-dna.md`（相对于该技能根目录）
 
 如果目录不存在，也需要Bash权限来创建它。

@@ -72,7 +72,7 @@ design system in Stitch.
       ```bash
       python3 stitch-skills/plugins/stitch-design/skills/upload-to-stitch/scripts/upload_to_stitch.py \
         --project-id <PROJECT_ID> \
-        --file-path /path/to/DESIGN.md \
+        --file-path ./.stitch/DESIGN.md \
         --api-key <API_KEY>
       ```
       This returns the `sourceScreen` ID and the `screenInstance` ID.
@@ -122,7 +122,7 @@ Use `apply_design_system` to apply a design system to existing screens.
 
 After writing `.stitch/DESIGN.md`, also create or update `.stitch/metadata.json`
 to track the `projectId`, `title`, all known screens, and design system summary.
-See [examples/metadata.json](examples/metadata.json) for the format.
+See the [Stitch metadata schema](../stitch-loop/SKILL.md#stitchmetadatajson-schema).
 
 ## Schema Reference
 

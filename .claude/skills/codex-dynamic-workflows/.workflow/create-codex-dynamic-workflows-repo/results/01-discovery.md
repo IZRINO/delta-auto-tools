@@ -14,4 +14,4 @@ Risk:
 
 Verification:
 
-- Reference repos cloned to `/tmp/pi-dynamic-workflows-ref` and `/tmp/dannymac-skills-ref`.
+- Reference repos cloned to `pi-dynamic-workflows-ref` and `dannymac-skills-ref` within the temporary directory.

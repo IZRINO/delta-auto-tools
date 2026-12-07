@@ -1,5 +1,8 @@
 # 三角洲行动 API 工具 UI 开发文档
 
+> [!WARNING]
+> 本页为历史归档。`delta_` API、账号管理、游戏数据、工具箱与六种鉴权流程已在 `v0.15.0` 移除。归档决策见 [ADR-0002](adr/0002-delta-ui-design-decisions.md)，现行功能见[功能索引](../droid-wiki/features/index.md)。可用 `git show v0.14.9:src-tauri/src/delta/commands.rs` 查看历史命令。
+
 ## 1. 功能概述
 
 三角洲行动 API 工具（代码前缀 `delta_`）是将现有 Rust 后端 43 个 Tauri API 命令暴露给用户的交互层，按功能域拆为 3 个侧边栏入口：

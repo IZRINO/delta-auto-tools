@@ -2,7 +2,7 @@
 
 ## 前置条件
 
-- Windows 10 或 11（应用使用 Windows 专有的 willhook 键盘钩子和 xcap 截屏，其他平台不支持原生功能）
+- Windows x64，桌面构建目标为 NSIS。参见 [Tauri 配置](../../src-tauri/tauri.conf.json)。
 - [Bun](https://bun.sh/) 用于前端包管理和脚本
 - [Rust](https://rustup.rs/) 工具链（stable）
 - [Tauri 2 前置条件](https://v2.tauri.app/start/prerequisites/)：Windows 上需要 WebView2 运行时和 MSVC 构建工具
@@ -23,7 +23,7 @@ bun install
 bun run dev
 ```
 
-启动 Vite 于 `http://localhost:1420`（strictPort）。适合在浏览器中做 UI 开发，但所有 Tauri 命令会被禁用（应用检测到缺少 `__TAURI_INTERNALS__` 后显示占位提示）。
+Vite 在 `http://localhost:1420` 启动，端口已占用时退出。浏览器模式用于查看 UI，原生能力需要桌面进程。参见 [Vite 配置](../../vite.config.ts) 和 [原生环境检测](../../src/hooks/use-native-shell.ts)。
 
 ### 完整桌面开发
 
@@ -33,7 +33,7 @@ bun run dev
 bun run tauri dev
 ```
 
-先启动 Vite，再启动 Tauri 窗口。这是原生功能（热键、截屏、透明窗口）实际可用的模式。Windows 桌面版启动时显示一次 UAC，后续 WeGame 切号不重复提权。仅运行 `bun run dev` 做浏览器 UI 开发时不要求管理员权限。
+该命令以桌面开发模式启动 Vite 和 Tauri。热键、截屏、透明窗口需要桌面进程。桌面 manifest 要求管理员权限。参见 [Tauri 配置](../../src-tauri/tauri.conf.json) 和 [Windows manifest](../../src-tauri/windows/app.manifest)。
 
 ### PM2 编排
 
@@ -57,7 +57,7 @@ bun run tauri build
 
 产物为 `src-tauri/target/release/bundle/nsis/delta-auto-tools_<version>_x64-setup.exe`。
 
-签名构建（自动更新器必需）：构建前设置 `TAURI_SIGNING_PRIVATE_KEY` 环境变量为私钥内容，或使用 `scripts/build-release.ps1` 一键签名构建。签名构建后运行 `scripts/generate-latest-json.ps1` 生成 `latest.json`（Tauri 更新器清单文件）。
+正式版签名与 `latest.json` 生成步骤见 [部署与发布](../deployment.md)。
 
 ## 测试
 
@@ -65,7 +65,8 @@ bun run tauri build
 
 ```bash
 bun run test              # 全部 Vitest 测试
-bun run test:coverage     # 带覆盖率（目前仅覆盖 morse-utils.ts）
+bun run test:coverage     # 运行覆盖率与阈值检查
+bun run check             # Windows 质量门禁
 ```
 
 运行单个文件：
@@ -78,7 +79,7 @@ bunx vitest run src/components/app/morse-utils.test.ts
 
 ```bash
 cargo check --manifest-path src-tauri/Cargo.toml    # 编译检查
-cargo test --manifest-path src-tauri/Cargo.toml     # 单元测试
+cargo test --manifest-path src-tauri/Cargo.toml     # Rust 测试
 ```
 
 运行单个测试：
@@ -86,6 +87,8 @@ cargo test --manifest-path src-tauri/Cargo.toml     # 单元测试
 ```bash
 cargo test --manifest-path src-tauri/Cargo.toml <test_name>
 ```
+
+门禁调用与覆盖率范围见 [测试](../how-to-contribute/testing.md)。
 
 ## 版本号同步
 

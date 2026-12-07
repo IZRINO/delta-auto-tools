@@ -62,6 +62,7 @@ Hotkey 来源表示“快捷键直接触发效果”，不展示 activation 配�
 - Recognition 采用两阶段启动：先构造并 `manage` state，再注册热键与启动 watcher，禁止 watcher 在 `RecognitionState` 可用前执行效果。
 - `WATCHER_TASK_MAP` 为每张常驻监听卡保存 `{generation, cancel, JoinHandle}`。restart/stop 先推进全局 generation，再设置 cancel、abort 旧任务，并由 cleanup task await handles 收敛。
 - 截图和 NCC/识色匹配通过 `spawn_blocking` 执行，避免阻塞 Tokio worker。
+- `capture_region` 和 `capture_regions` 默认使用 `xcap`。息屏打开时改用 WGC 取得未包含遮罩的帧。参见 [截屏 helper](../../src-tauri/src/recognition/watcher/capture.rs) 和 [息屏](./privacy-screen.md)。
 - 全局 `Semaphore(2)` 限制 blocking 并发；permit 已满时跳过当前帧，不排队积压旧帧。
 - blocking 结果返回后、发送 `region-matched` 或执行效果前再次检查 generation/cancel。旧配置即使完成截图或匹配，也不得继续 emit、按键、点击或播放音频。
 - restart/stop 同时取消 activation session，避免 Profile 切换后旧激活会话继续执行。
@@ -119,6 +120,7 @@ Hotkey 来源表示“快捷键直接触发效果”，不展示 activation 配�
 - Overlay mode：`?mode=recognition-overlay`。
 - 持久化：`recognition_settings.json`；旧 `audio_settings.json` 自动迁移。
 - Profile snapshot：字段 `recognition`；旧 `audio` 字段通过 serde alias 迁移。
+
 ## 当前行为补充
 
 - `always` 常驻 RegionWatch / ColorWatch 按 `watchPollIntervalMs` 持续检查。“目标消失后再触发”默认关闭：持续命中时按 `cooldownMs` 周期触发；开启后同一命中区间只触发一次，连续 2 次未命中后重新武装。截图失败不计入未命中，`cooldownMs` 继续限制实际触发间隔。

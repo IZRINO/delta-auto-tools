@@ -1,6 +1,6 @@
 # 攻略网站
 
-攻略页在主窗口内嵌 `strategy-content` 子 WebView，由 WebView2 直接加载当前站点。应用不创建独立浏览器窗口，不使用 `iframe` / `srcDoc`，也不经过 Rust HTTP 抓取代理。
+攻略页的 `strategy-content` 以主窗口为 parent，由 WebView2 直接加载当前站点。工具栏「浏览器」可用系统浏览器打开当前网址。参见 [页面实现](../../src/components/app/strategy-page.tsx)。
 
 ## 源码结构
 
@@ -10,7 +10,7 @@ src/components/app/
 └── strategy-utils.ts  # 站点、刷新档位、bounds 与 localStorage 工具
 ```
 
-Strategy 没有专用 Rust module 或 Tauri command。前端直接使用 `@tauri-apps/api/webviewWindow` 管理子 WebView。
+前端用 `@tauri-apps/api/webviewWindow` 管理内嵌内容窗。远程内容匹配 `strategy` capability，其 permission 列表为空。参见 [前端实现](../../src/components/app/strategy-page.tsx#L263) 和 [远程 capability](../../src-tauri/capabilities/strategy.json)。
 
 ## 站点模型
 
@@ -21,9 +21,9 @@ Strategy 没有专用 Rust module 或 Tauri command。前端直接使用 `@tauri
 - `url`：WebView2 加载地址
 - `favicon`：站点图标
 - `description`：站点摘要
-- `builtin`：是否为不可删除的内置站点
+- `builtin`：站点来源标记，保存站点列表时筛去 `true` 条目
 
-内置站点为 `kkrb` 与 `orzice`。用户站点保存在带 `delta-auto-tools:` 前缀的 localStorage key 中。
+预置站点为 `kkrb` 与 `orzice`。初次打开时将预置数据写入 `localStorage`。当前实现会把从列表删除的预置站点再次合并到可选列表。参见 [站点合并](../../src/components/app/strategy-utils.ts#L316) 和 [删除入口](../../src/components/app/strategy-page.tsx#L442)。
 
 ## 运行流程
 
@@ -41,9 +41,9 @@ flowchart TD
 
 ## 主要功能
 
-- **Left Index Rail**：切换内置或用户站点，始终保持可见
-- **新增/删除站点**：用户站点可编辑，内置站点不可删除
-- **刷新档位**：可配自动刷新间隔，到点重建当前子 WebView
+- **站点标签**：切换预置或用户站点
+- **新增/删除站点**：可添加或删除自定义站点
+- **刷新档位**：支持关闭、30 秒、1 分钟、2 分钟、5 分钟和 10 分钟。到点重建当前内容窗。参见 [刷新选项](../../src/components/app/strategy-utils.ts#L48)。
 - **bounds 同步**：容器尺寸或窗口位置变化时更新子 WebView 物理坐标
 - **浮层保护**：打开全局设置 Dialog 或 Profile 菜单时关闭子 WebView，关闭浮层后重建，避免原生 WebView2 覆盖 DOM 浮层
 

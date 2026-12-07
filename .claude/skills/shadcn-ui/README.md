@@ -262,8 +262,8 @@ Check your `tsconfig.json` includes path aliases:
 
 ## Contributing
 
-Contributions to improve this skill are welcome! See the root [CONTRIBUTING.md](../../CONTRIBUTING.md) for guidelines.
+上游贡献约定见 [Stitch Skills 的 CONTRIBUTING.md](https://github.com/google-labs-code/stitch-skills/blob/main/CONTRIBUTING.md)。
 
 ## License
 
-See [LICENSE](../../LICENSE) in the repository root.
+许可证见 [Stitch Skills 的 LICENSE](https://github.com/google-labs-code/stitch-skills/blob/main/LICENSE)。

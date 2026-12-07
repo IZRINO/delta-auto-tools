@@ -2,46 +2,44 @@
 
 ## 日志文件
 
-应用将日志写入 `logs/delta-{yyyyMMdd}.log`（回退到 `%LocalAppData%\org.izrino.delta-auto-tools\logs\`）。Rust 和前端日志写入同一批文件。每行包含时间戳、级别、来源（`[RUST]·{source}` 或 `[FE]`）、file:line、trace_id、session_id、消息。
+日志文件为 `delta-{yyyyMMdd}.log`。目录按可执行文件相邻的 `logs/`、Tauri `app_local_data_dir` 中的 `logs/`、当前工作目录下的 `logs/` 顺序选用。Rust 和 WebView 日志写入同一文件。日志行包含时间戳、级别、来源、位置、trace ID、session ID、消息和可选结构化字段。[日志目录](../../src-tauri/src/logging/writer.rs) · [行格式](../../src-tauri/src/logging/format.rs)
 
-使用 `log_get_session_id` 获取当前运行的 6 字符 session ID，然后在日志文件中搜索该 ID 查看本次会话的全部活动。
+使用 `log_get_session_id` 获取本次进程的 6 字符 session ID，按该 ID 筛选日志。[会话 ID](../../src-tauri/src/logging/mod.rs)
 
 ### 调整日志级别
 
-使用 `log_set_level` 提高详细度。`LogSettings` 支持全局级别加按模块覆盖（如 `"morse": "debug"`）。变更持久化到 `log_settings.json`。
+`log_set_level` 保存全局级别及按模块覆盖到 `log_settings.json`。[日志设置](../../src-tauri/src/logging/mod.rs)
 
 ### 前端 console 劫持
 
-生产构建中 `console.log/warn/error` 被包装，同时写入日志文件。开发模式（`bun run dev`）下 console 正常工作，不写文件。
+生产前端包装 `console.log`、`console.warn` 与 `console.error`，并在桌面应用中通过 `log_write_frontend` 转发。桌面开发模式可调用 `log.*` 主动记录。[日志初始化](../../src/main.tsx) · [前端日志](../../src/lib/logging.ts)
 
 ## 常见问题
 
 ### 热键不触发
 
-1. 检查全局开关是否开启（顶栏，绿色 = 开启）。见 [全局总开关](../systems/global-state.md)。
-2. 检查 bootstrap 响应中的 `hotkey_error`：如 willhook 安装失败，所有热键禁用。
-3. 检查冲突：保存 settings 时如按键与其他 scope 冲突会返回中文错误字符串。见 [热键系统](../systems/hotkeys.md)。
-4. Windows 上确认杀毒软件或系统权限未阻止 `WH_KEYBOARD_LL` 钩子。
+1. 检查全局总开关和工具自己的开关。[全局总开关](../systems/global-state.md)
+2. 查看工具页的错误和 bootstrap `hotkeyError`，区分注册失败与按键冲突。[热键系统](../systems/hotkeys.md)
+3. 若一组热键均失效，查看日志中的钩子安装或 scope 注册错误。
 
 ### 透明窗口不可见
 
-1. 检查工具的 enabled 标志是否开启（如 `timer_enabled`）
-2. 检查显示窗口是否已创建（日志中查找 `timer-display` / `counter-display` / `rapidfire-display` label）
-3. 检查窗口位置是否在屏幕内（位置设置时未被拖出屏幕）
-4. 透明窗口在深色背景上可能难以看到；内容使用 chalk 色文字
+1. 检查工具和对应显示开关。
+2. 按窗口 label 查找创建、隐藏与关闭记录。[叠加窗口](../systems/overlay-windows.md)
+3. 打开位置设置，检查窗口位置是否仍在当前屏幕内。
 
 ### Autosave 覆盖
 
-如 settings 似乎回退，`autosaveVersionRef` 可能不同步。autosave hook（`src/hooks/use-autosave.ts`）丢弃版本号旧于当前 form 版本的保存。如 bootstrap 被重新获取（如热键错误事件后），form 从新 bootstrap 重置，版本也重置。
+查看保存前后的 Profile 身份、`settingsRevision` 与表单版本。Profile 切换和页面卸载会使旧保存任务失效。复现时记录切换、编辑、撤销与保存响应的先后顺序。[表单同步](../../src/hooks/use-bootstrap-form.ts) · [保存队列](../../src/hooks/autosave-queue.ts)
 
 ### Serde 大小写不匹配
 
-如前端收到某字段为 `undefined`，检查 Rust 结构体是否使用 `#[serde(rename_all = "camelCase")]`，前端类型是否期望 camelCase key。这是最常见的 IPC bug。
+字段为 `undefined` 时，对比 Rust 序列化输出与 TypeScript 类型，检查 IPC 字段名及默认值。[Serde 约定](patterns-and-conventions.md#rust-serde)
 
 ### Mutex 中毒
 
-如命令返回「已损坏」错误，说明 Mutex 因前次锁定期间 panic 而中毒。需要重启应用。正常操作不应发生；如发生，查看日志找出导致 panic 的原因。
+Mutex 中毒时，相关命令可能返回「状态已损坏」。保留本次日志，查找此前的 panic，再重启应用。[工具状态锁](../../src-tauri/src/tool_base.rs)
 
 ## Tauri 开发工具
 
-开发模式（`bun run tauri dev`）下，WebView2 devtools 可用（右键 -> Inspect）。如安装了 React DevTools，可检查前端状态。
+合并前使用 `bun run check` 复核。窗口和原生输入问题需要在管理员 PowerShell 运行 `bun run tauri dev` 复现。[开发流程](development-workflow.md) · [测试](testing.md)

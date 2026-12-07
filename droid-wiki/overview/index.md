@@ -1,28 +1,27 @@
 # Delta Auto Tools 项目概览
 
-Delta Auto Tools 是一款面向《三角洲行动》玩家的桌面工具，基于 Tauri 2 + React 19 + TypeScript + Vite + Bun + Rust 构建。它提供摩斯密码识别、指纹密码、计时器、计数器、连发器、识别触发等原生自动化能力，以及攻略网站工作台、主题引擎和多配置系统。
+Delta Auto Tools 1.1.0 是面向《三角洲行动》玩家的 Windows x64 桌面工具。主窗口默认使用夜航黑标，可切换到战地控制台。配置方案保存七项工具设置，可在运行时切换。参见 [桌面配置](../../src-tauri/tauri.conf.json)、[主窗口](../../src/App.tsx) 和 [配置系统](../systems/profile-system.md)。
 
 ## 项目定位
 
-这款工具解决的核心问题是：在游戏中需要快速、可靠地执行重复操作。摩斯密码识别通过截屏和图像分析自动破译游戏内的摩斯信号并输入答案；计时器和计数器提供透明叠加窗口，在不遮挡游戏画面的前提下显示倒计时和计数；连发器按住触发键时以可配置间隔持续触发目标键；识别触发支持快捷键、区域图像匹配和屏幕识色三种来源，并执行音频、按键、点击效果。
-
-所有自动化功能受全局总开管控，一键暂停所有热键和自动化行为。
+- 局内辅助包括摩斯密码、指纹密码、计时器、计数器、连发器和识别触发。
+- 特勤处调度制作、军需处子弹兑换、限时商品检查和交易行购买。
+- 实用小工具包括自动全自动和爆破下包进度。息屏提供本机视觉遮罩，攻略页内嵌站点 WebView。参见 [功能索引](../features/index.md)。
 
 ## 技术栈
 
 | 层级 | 技术 |
 |------|------|
-| 桌面框架 | Tauri 2.11 |
-| 前端 | React 19 + TypeScript 5.8 + Vite 7 |
-| 后端 | Rust (edition 2021) |
+| 桌面框架 | Tauri `2.11.5`，前端 `@tauri-apps/api` `2.11.1` |
+| 前端 | React `19.2.8`、TypeScript `~6.0.3`、Vite `8.2.2` |
+| 后端 | Rust，edition `2021` |
 | 包管理 | Bun |
-| 样式 | Tailwind CSS v4 (CSS-first) + daisyUI + Radix headless |
-| 图标 | @remixicon/react |
-| 截屏 | xcap |
-| 输入模拟 | enigo |
-| 键盘钩子 | willhook |
-| 音频播放 | rodio |
-| 自动更新 | tauri-plugin-updater |
+| 样式与交互 | Tailwind CSS `4.3.3`、daisyUI `5`、Radix UI headless |
+| 截屏与 OCR | `xcap`、Windows Graphics Capture（WGC）、`Windows.Media.Ocr` |
+| 原生输入与音频 | `enigo`、`willhook`、`rodio` |
+| 自动更新 | `tauri-plugin-updater` |
+
+依赖声明见 [package.json](../../package.json) 和 [Cargo.toml](../../src-tauri/Cargo.toml)，截屏与 OCR 的调用边界见 [系统架构](./architecture.md)。
 
 ## 快速导航
 
@@ -36,6 +35,6 @@ Delta Auto Tools 是一款面向《三角洲行动》玩家的桌面工具，基
 ## 仓库信息
 
 - GitHub: [IZRINO/delta-auto-tools](https://github.com/IZRINO/delta-auto-tools)
-- 当前版本: 1.0.0-beta.21
-- 许可证: 见仓库根目录 LICENSE 文件
+- 当前版本: [1.1.0](../../docs/releases/v1.1.0.md)
+- 许可证: [GPL-2.0-or-later](../../LICENSE)
 - 平台: Windows (x64)

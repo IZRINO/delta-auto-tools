@@ -2,7 +2,7 @@
 
 审计日期：2026-10-20（北京时间）
 
-阅读说明：结论与第一至八节保留修复前的审计快照；本轮功能修复及最新验证结果见第九节。
+结论与第一至八节保留修复前的审计快照，第九节记录修复与验证。源码链接沿用当时的行号。历史实现分别见第一节的基线提交与修复提交 `2237751`。
 
 ## 结论
 
@@ -47,11 +47,11 @@ P1 表示优先修复的数据正确性或核心自动化问题；P2 表示明�
 
 证据位置：
 
-- [blackmark-shell.tsx:61](D:/Project/rust/delta-auto-tools/src/components/app/blackmark-shell.tsx:61)：主内容直接保留 children，没有配置切换 key。
-- [console-shell.tsx:144](D:/Project/rust/delta-auto-tools/src/components/app/console-shell.tsx:144)：已有 `reloadNonce` 重挂载方案。
-- [use-profile.tsx:145](D:/Project/rust/delta-auto-tools/src/hooks/use-profile.tsx:145)：切换后刷新配置并增加 nonce。
-- [timer-page.tsx:155](D:/Project/rust/delta-auto-tools/src/components/app/timer-page.tsx:155)、[rapidfire-page.tsx:220](D:/Project/rust/delta-auto-tools/src/components/app/rapidfire-page.tsx:220)：状态事件只更新 bootstrap。
-- [use-bootstrap-form.ts:134](D:/Project/rust/delta-auto-tools/src/hooks/use-bootstrap-form.ts:134)：据新基线计算脏状态。
+- [blackmark-shell.tsx:61](../../src/components/app/blackmark-shell.tsx#L61)：主内容直接保留 children，没有配置切换 key。
+- [console-shell.tsx:144](../../src/components/app/console-shell.tsx#L144)：已有 `reloadNonce` 重挂载方案。
+- [use-profile.tsx:145](../../src/hooks/use-profile.tsx#L145)：切换后刷新配置并增加 nonce。
+- [timer-page.tsx:155](../../src/components/app/timer-page.tsx#L155)、[rapidfire-page.tsx:220](../../src/components/app/rapidfire-page.tsx#L220)：状态事件只更新 bootstrap。
+- [use-bootstrap-form.ts:134](../../src/hooks/use-bootstrap-form.ts#L134)：据新基线计算脏状态。
 
 **隔离复现：** 使用真实黑标壳和共享 hooks，模拟页面实际采用的状态事件处理：
 
@@ -67,9 +67,9 @@ P1 表示优先修复的数据正确性或核心自动化问题；P2 表示明�
 
 **触发条件：** 旧配置存在进行中或排队中的保存，用户切换配置；旧请求在切换之后被后端以陈旧版本拒绝。
 
-**根因：** [use-bootstrap-form.ts:178](D:/Project/rust/delta-auto-tools/src/hooks/use-bootstrap-form.ts:178) 只匹配“配置保存已陈旧”，随后刷新版本并重发同一份旧数据。保存任务没有绑定配置身份，也没有在重试前检查挂载状态或请求是否作废。
+**根因：** [use-bootstrap-form.ts:178](../../src/hooks/use-bootstrap-form.ts#L178) 只匹配“配置保存已陈旧”，随后刷新版本并重发同一份旧数据。保存任务没有绑定配置身份，也没有在重试前检查挂载状态或请求是否作废。
 
-后端 [settings.rs:132](D:/Project/rust/delta-auto-tools/src-tauri/src/settings.rs:132) 的版本拒绝原本有效；前端重试使旧数据获得新配置的合法版本。[timer/mod.rs:1168](D:/Project/rust/delta-auto-tools/src-tauri/src/timer/mod.rs:1168) 的成功保存路径还会写回当前激活的配置快照。
+后端 [settings.rs:132](../../src-tauri/src/settings.rs#L132) 的版本拒绝原本有效；前端重试使旧数据获得新配置的合法版本。[timer/mod.rs:1168](../../src-tauri/src/timer/mod.rs#L1168) 的成功保存路径还会写回当前激活的配置快照。
 
 **隔离复现：** 主动卸载旧组件后，仍产生第二次保存：
 
@@ -85,9 +85,9 @@ P1 表示优先修复的数据正确性或核心自动化问题；P2 表示明�
 
 **触发条件：** 利润筛选启用，调度器已启动且未暂停；登录、制作等试运行覆盖一次调度轮询。
 
-**根因：** [special_ops/mod.rs:9392](D:/Project/rust/delta-auto-tools/src-tauri/src/special_ops/mod.rs:9392) 用“存在任意运行快照”判断运行中，并在第 9396 行把该值作为利润窗口的 `active_round`。而 [profit/runtime.rs:362](D:/Project/rust/delta-auto-tools/src-tauri/src/special_ops/profit/runtime.rs:362) 对 `ActiveRound` 自保持，并清空下次查询时间。试运行清理不调用正式轮次的结束逻辑。
+**根因：** [special_ops/mod.rs:9392](../../src-tauri/src/special_ops/mod.rs#L9392) 用“存在任意运行快照”判断运行中，并在第 9396 行把该值作为利润窗口的 `active_round`。而 [profit/runtime.rs:362](../../src-tauri/src/special_ops/profit/runtime.rs#L362) 对 `ActiveRound` 自保持，并清空下次查询时间。试运行清理不调用正式轮次的结束逻辑。
 
-[profit/runtime.rs:180](D:/Project/rust/delta-auto-tools/src-tauri/src/special_ops/profit/runtime.rs:180) 的取消逻辑也保留该相位；真正的 `end_active_round` 在 [special_ops/mod.rs:8854](D:/Project/rust/delta-auto-tools/src-tauri/src/special_ops/mod.rs:8854) 的正式轮次 worker 中。
+[profit/runtime.rs:180](../../src-tauri/src/special_ops/profit/runtime.rs#L180) 的取消逻辑也保留该相位；真正的 `end_active_round` 在 [special_ops/mod.rs:8854](../../src-tauri/src/special_ops/mod.rs#L8854) 的正式轮次 worker 中。
 
 **真实状态模块复现：**
 
@@ -101,13 +101,13 @@ P1 表示优先修复的数据正确性或核心自动化问题；P2 表示明�
 
 **影响边界：** 若没有其他路径结束正式轮次或重置运行身份，常规查询和截止查询都可能停滞。换天、修改利润规则、切换配置、重启等重置可以解除；不能描述为永久不可恢复。
 
-**最小修复方向：** 保留“任意运行存在则禁止并发启动”的判断；另用 `run_kind == Round` 构造利润窗口。可复用 [special_ops/mod.rs:4361](D:/Project/rust/delta-auto-tools/src-tauri/src/special_ops/mod.rs:4361) 已有的正确判定。不要在通用试运行清理中无条件清除正式轮次资格。
+**最小修复方向：** 保留“任意运行存在则禁止并发启动”的判断；另用 `run_kind == Round` 构造利润窗口。可复用 [special_ops/mod.rs:4361](../../src-tauri/src/special_ops/mod.rs#L4361) 已有的正确判定。不要在通用试运行清理中无条件清除正式轮次资格。
 
 ### B04 · P2 · 保存期间撤销到原值，旧响应反向覆盖撤销
 
 **触发步骤：** 原值 A → 改成 B 并触发保存 → 请求返回前改回 A → 旧请求成功返回。
 
-**根因：** [use-autosave.ts:61](D:/Project/rust/delta-auto-tools/src/hooks/use-autosave.ts:61) 在表单不脏时直接返回，编辑版本只在脏表单分支递增。撤销到旧基线后，版本没有变化；[use-bootstrap-form.ts:187](D:/Project/rust/delta-auto-tools/src/hooks/use-bootstrap-form.ts:187) 的旧响应检查因此通过，第 197 行把表单改回 B。
+**根因：** [use-autosave.ts:61](../../src/hooks/use-autosave.ts#L61) 在表单不脏时直接返回，编辑版本只在脏表单分支递增。撤销到旧基线后，版本没有变化；[use-bootstrap-form.ts:187](../../src/hooks/use-bootstrap-form.ts#L187) 的旧响应检查因此通过，第 197 行把表单改回 B。
 
 **隔离复现：** 撤销时 `form=original, isDirty=false, version=1`，旧响应完成后 `form=edited`。摩斯等没有完整 bootstrap 推送兜底的页面可受影响。
 
@@ -117,9 +117,9 @@ P1 表示优先修复的数据正确性或核心自动化问题；P2 表示明�
 
 **触发条件：** 同一账号的一桶任务同时含子弹和限时商品；某子弹当天失败次数初始为一，本次普通失败后达到二；随后限时商品页面就绪超时触发补偿重试。
 
-**根因：** [round_runner.rs:206](D:/Project/rust/delta-auto-tools/src-tauri/src/special_ops/round_runner.rs:206) 已在补偿任务中清空 `ammo_target_ids`；但 [special_ops/mod.rs:7650](D:/Project/rust/delta-auto-tools/src-tauri/src/special_ops/mod.rs:7650) 仅判断原冻结配置有无子弹，第 7681 行再次执行完整冻结目标集合，没有应用当前任务的子集。
+**根因：** [round_runner.rs:206](../../src-tauri/src/special_ops/round_runner.rs#L206) 已在补偿任务中清空 `ammo_target_ids`；但 [special_ops/mod.rs:7650](../../src-tauri/src/special_ops/mod.rs#L7650) 仅判断原冻结配置有无子弹，第 7681 行再次执行完整冻结目标集合，没有应用当前任务的子集。
 
-[ammo_runtime.rs:318](D:/Project/rust/delta-auto-tools/src-tauri/src/special_ops/ammo_runtime.rs:318) 使用冻结的 `retry_count < 2`，未重读最新运行态；[special_ops/mod.rs:229](D:/Project/rust/delta-auto-tools/src-tauri/src/special_ops/mod.rs:229) 每次普通失败继续递增计数。
+[ammo_runtime.rs:318](../../src-tauri/src/special_ops/ammo_runtime.rs#L318) 使用冻结的 `retry_count < 2`，未重读最新运行态；[special_ops/mod.rs:229](../../src-tauri/src/special_ops/mod.rs#L229) 每次普通失败继续递增计数。
 
 **隔离复现与边界：** 真实兑换模块连续接收相同冻结目标，替身 driver 记录失败次数 `1 → 2 → 3`。生产调用链已确认补偿路径确实重复传入这组目标。这里证明的是额外执行和超重试；已成功目标另有页面识别保护，不能据此断言重复扣款。
 
@@ -129,7 +129,7 @@ P1 表示优先修复的数据正确性或核心自动化问题；P2 表示明�
 
 **触发条件：** 进入交易行前无到期制作；入口点击或固定等待期间有制作到期；后续没有更晚的新制作到期。
 
-**根因：** [market_runtime.rs:252](D:/Project/rust/delta-auto-tools/src-tauri/src/special_ops/market_runtime.rs:252) 仅在入口点击前检查制作。第 270 行在入口等待结束后才取基线，把等待期间到期的制作也纳入“旧任务”；第 306 行只在最新到期时间严格大于基线时让位。
+**根因：** [market_runtime.rs:252](../../src-tauri/src/special_ops/market_runtime.rs#L252) 仅在入口点击前检查制作。第 270 行在入口等待结束后才取基线，把等待期间到期的制作也纳入“旧任务”；第 306 行只在最新到期时间严格大于基线时让位。
 
 **真实模块复现：** 替身 driver 在入口等待阶段令制作到期，最终 `purchases=5, yield_clicks=0, stop=Completed`。程序完成全部五次购买，没有按制作优先规则让位。
 
@@ -153,13 +153,13 @@ P1 表示优先修复的数据正确性或核心自动化问题；P2 表示明�
 
 | 位置 | 告警 | 建议 |
 |---|---|---|
-| [fingerprint/matching.rs:338](D:/Project/rust/delta-auto-tools/src-tauri/src/fingerprint/matching.rs:338) | `too_many_arguments`，12 个参数 | 将真实共享搜索状态集中为局部状态对象；避免只为消警告制造多层抽象 |
-| [fingerprint/pipeline.rs:188](D:/Project/rust/delta-auto-tools/src-tauri/src/fingerprint/pipeline.rs:188) | `type_complexity`，五元组候选 | 使用有语义字段的小结构体，降低位置解构错误风险 |
-| [privacy_screen.rs:469](D:/Project/rust/delta-auto-tools/src-tauri/src/privacy_screen.rs:469) | 两处 `chunks_exact_to_as_chunks` | 采用数组切片 API，保持原有尾部余数处理语义 |
-| [special_ops/windows_ocr.rs:150](D:/Project/rust/delta-auto-tools/src-tauri/src/special_ops/windows_ocr.rs:150) | 同上，一处 | 同上 |
-| [wgc_capture.rs:72](D:/Project/rust/delta-auto-tools/src-tauri/src/wgc_capture.rs:72) | 同上，一处 | 同上 |
+| [fingerprint/matching.rs:338](../../src-tauri/src/fingerprint/matching.rs#L338) | `too_many_arguments`，12 个参数 | 将真实共享搜索状态集中为局部状态对象；避免只为消警告制造多层抽象 |
+| [fingerprint/pipeline.rs:188](../../src-tauri/src/fingerprint/pipeline.rs#L188) | `type_complexity`，五元组候选 | 使用有语义字段的小结构体，降低位置解构错误风险 |
+| [privacy_screen.rs:469](../../src-tauri/src/privacy_screen.rs#L469) | 两处 `chunks_exact_to_as_chunks` | 采用数组切片 API，保持原有尾部余数处理语义 |
+| [special_ops/windows_ocr.rs:150](../../src-tauri/src/special_ops/windows_ocr.rs#L150) | 同上，一处 | 同上 |
+| [wgc_capture.rs:72](../../src-tauri/src/wgc_capture.rs#L72) | 同上，一处 | 同上 |
 
-这些是当前 Rust 1.98.0 下的门禁失败，不等于六个运行时缺陷。[ci.yml:17](D:/Project/rust/delta-auto-tools/.github/workflows/ci.yml:17) 使用浮动 stable 工具链；新 lint 会改变门禁结果。可记录并固定经过验证的工具链，另设定期升级任务；不能用降低所有告警级别掩盖问题。
+这些是当前 Rust 1.98.0 下的门禁失败，不等于六个运行时缺陷。[ci.yml:17](../../.github/workflows/ci.yml#L17) 使用浮动 stable 工具链；新 lint 会改变门禁结果。可记录并固定经过验证的工具链，另设定期升级任务；不能用降低所有告警级别掩盖问题。
 
 ### 覆盖率通过，但关键生命周期未覆盖
 
@@ -173,11 +173,11 @@ P1 表示优先修复的数据正确性或核心自动化问题；P2 表示明�
 
 | 类别 | 候选与证据 | 收益与约束 |
 |---|---|---|
-| `delete` | [checkbox.tsx](D:/Project/rust/delta-auto-tools/src/components/ui/checkbox.tsx)、[dropdown-menu.tsx](D:/Project/rust/delta-auto-tools/src/components/ui/dropdown-menu.tsx)、[spinner.tsx](D:/Project/rust/delta-auto-tools/src/components/ui/spinner.tsx)、[table.tsx](D:/Project/rust/delta-auto-tools/src/components/ui/table.tsx) 无源码导入者 | 四文件合计 413 行；已检查静态导入、动态导入、两个入口及全文引用。删除主要减少维护面，不承诺打包收益 |
-| `delete` | [field.tsx:10](D:/Project/rust/delta-auto-tools/src/components/ui/field.tsx:10) 的五个闲置定义、[card.tsx:37](D:/Project/rust/delta-auto-tools/src/components/ui/card.tsx:37) 的三个、[popover.tsx:40](D:/Project/rust/delta-auto-tools/src/components/ui/popover.tsx:40) 的四个，以及 [AboutDialog](D:/Project/rust/delta-auto-tools/src/components/app/about-page.tsx:353) | 合计 206 行定义；删除专属导入和导出，保留实际使用的 AboutPanel |
-| `delete` | [input_simulation.rs:519](D:/Project/rust/delta-auto-tools/src-tauri/src/input_simulation.rs:519) 等三个旧输入入口及其专属 helper、[player.rs:136](D:/Project/rust/delta-auto-tools/src-tauri/src/recognition/player.rs:136) 的旧同步音频入口 | 合计 77 行定义；实际输入已走带按住时长和取消能力的入口，音频走命令队列 |
-| `shrink` | [check.ps1:23](D:/Project/rust/delta-auto-tools/scripts/check.ps1:23) 先运行普通测试，再运行相同范围的覆盖率测试 | 保留覆盖率这一遍即可；同步调整命令顺序测试。减少一次完整测试执行，未单独测量节省时间 |
-| `delete` | [package.json:41](D:/Project/rust/delta-auto-tools/package.json:41) 的 `css-select`、`css-tree`、`domutils`、`htmlparser2` 无业务或脚本直接导入 | 可删四项直接声明；传递依赖仍可能保留，不能写成少安装四个包 |
+| `delete` | [checkbox.tsx](../../src/components/ui/checkbox.tsx)、[dropdown-menu.tsx](../../src/components/ui/dropdown-menu.tsx)、[spinner.tsx](../../src/components/ui/spinner.tsx)、[table.tsx](../../src/components/ui/table.tsx) 无源码导入者 | 四文件合计 413 行；已检查静态导入、动态导入、两个入口及全文引用。删除主要减少维护面，不承诺打包收益 |
+| `delete` | [field.tsx:10](../../src/components/ui/field.tsx#L10) 的五个闲置定义、[card.tsx:37](../../src/components/ui/card.tsx#L37) 的三个、[popover.tsx:40](../../src/components/ui/popover.tsx#L40) 的四个，以及 [AboutDialog](../../src/components/app/about-page.tsx#L353) | 合计 206 行定义；删除专属导入和导出，保留实际使用的 AboutPanel |
+| `delete` | [input_simulation.rs:519](../../src-tauri/src/input_simulation.rs#L519) 等三个旧输入入口及其专属 helper、[player.rs:136](../../src-tauri/src/recognition/player.rs#L136) 的旧同步音频入口 | 合计 77 行定义；实际输入已走带按住时长和取消能力的入口，音频走命令队列 |
+| `shrink` | [check.ps1:23](../../scripts/check.ps1#L23) 先运行普通测试，再运行相同范围的覆盖率测试 | 保留覆盖率这一遍即可；同步调整命令顺序测试。减少一次完整测试执行，未单独测量节省时间 |
+| `delete` | [package.json:41](../../package.json#L41) 的 `css-select`、`css-tree`、`domutils`、`htmlparser2` 无业务或脚本直接导入 | 可删四项直接声明；传递依赖仍可能保留，不能写成少安装四个包 |
 
 **计数口径：** 413 + 206 + 77 = 696 行候选源码规模；清理后的净差异需实际修改后统计。尚未实施删除。
 
@@ -187,9 +187,9 @@ P1 表示优先修复的数据正确性或核心自动化问题；P2 表示明�
 
 ### 构建与运行开销
 
-1. **正式构建排除设计演示入口，保留开发预览。** [vite.config.ts:40](D:/Project/rust/delta-auto-tools/vite.config.ts:40) 将演示页列为正式入口。本次生成演示专用 CSS 480,399 字节、JS 11,809 字节，合计 492,208 字节，另有 HTML。可通过显式演示构建保留它，正式桌面构建仅保留主入口。演示源码仍是设计依据，不应删除。共享字体不计入该收益，压缩后的安装包收益须另测。
-2. **修复失效的懒加载边界。** [App.tsx:12](D:/Project/rust/delta-auto-tools/src/App.tsx:12) 静态导入实用工具模块的两个组件，第 50–54 行又动态导入同一模块，构建已输出 `INEFFECTIVE_DYNAMIC_IMPORT`。最小方案是统一懒加载并复用现有 Suspense；保留 mode 分支、透明窗口背景及轮询清理。
-3. **空闲计时器悬浮窗停止逐帧更新。** [sync-overlay-window.tsx:33](D:/Project/rust/delta-auto-tools/src/components/app/sync-overlay-window.tsx:33) 只判断窗口可见性，空列表、全部空闲或已完成时仍逐帧 `setNow`。可仅在存在运行中计时器时启用时钟，运行期间保留平滑显示。尚未做 CPU 或功耗采样，不给节电比例。
+1. **正式构建排除设计演示入口，保留开发预览。** [vite.config.ts:40](../../vite.config.ts#L40) 将演示页列为正式入口。本次生成演示专用 CSS 480,399 字节、JS 11,809 字节，合计 492,208 字节，另有 HTML。可通过显式演示构建保留它，正式桌面构建仅保留主入口。演示源码仍是设计依据，不应删除。共享字体不计入该收益，压缩后的安装包收益须另测。
+2. **修复失效的懒加载边界。** [App.tsx:12](../../src/App.tsx#L12) 静态导入实用工具模块的两个组件，第 50–54 行又动态导入同一模块，构建已输出 `INEFFECTIVE_DYNAMIC_IMPORT`。最小方案是统一懒加载并复用现有 Suspense；保留 mode 分支、透明窗口背景及轮询清理。
+3. **空闲计时器悬浮窗停止逐帧更新。** [sync-overlay-window.tsx:33](../../src/components/app/sync-overlay-window.tsx#L33) 只判断窗口可见性，空列表、全部空闲或已完成时仍逐帧 `setNow`。可仅在存在运行中计时器时启用时钟，运行期间保留平滑显示。尚未做 CPU 或功耗采样，不给节电比例。
 
 本次构建耗时 55.21 秒，工具报告 Tailwind 插件耗时占比高；构建与其他验证并行执行，该数据不是独立性能基准。不能据此承诺排除演示入口后构建时间减半。
 
@@ -294,17 +294,7 @@ Rust 原始结果命中 14 个包、23 条数据库记录，其中包含两组 G
 
 ## 八、证据与复查入口
 
-本报告的复现日志摘录已写入对应发现，原始日志和临时脚本保留在以下位置；系统清理临时目录后这些辅助文件可能失效。
-
-- [构建日志](C:/Users/xuyue/AppData/Local/Temp/delta-audit-20261020/build.log)
-- [前端覆盖率日志](C:/Users/xuyue/AppData/Local/Temp/delta-audit-20261020/coverage.log)
-- [Clippy 完整输出](C:/Users/xuyue/AppData/Local/Temp/delta-audit-20261020/clippy.log)
-- [Rust 测试日志](C:/Users/xuyue/AppData/Local/Temp/delta-audit-20261020/rust-test.log)
-- [前端隔离复现脚本](C:/Users/xuyue/AppData/Local/Temp/delta-frontend-audit-hooks.ts)、[复现输出](C:/Users/xuyue/AppData/Local/Temp/delta-audit-20261020/frontend-repro.log)
-- [利润状态复现脚本](C:/Users/xuyue/AppData/Local/Temp/delta-backend-audit-565610e2a2534365ad40680cd7a21dad/profit_trial.rs)
-- [交易行与子弹复现脚本](C:/Users/xuyue/AppData/Local/Temp/delta-backend-audit-565610e2a2534365ad40680cd7a21dad/market_ammo.rs)
-- [Rust 版本核查结果](C:/Users/xuyue/AppData/Local/Temp/delta-audit-20261020/rust-versions-final.json)
-- [OSV 原始公告结果](C:/Users/xuyue/AppData/Local/Temp/delta-audit-20261020/rust-osv.json)、[生产依赖分类](C:/Users/xuyue/AppData/Local/Temp/delta-audit-20261020/advisory-production-classification.json)
+复现日志摘录见第二节，验证命令与结果见第三节和[第九节](#九功能修复与验证记录)。原始日志和临时复现脚本未纳入仓库。
 
 以上为修复前的审计结论，不保证未审查路径没有其他缺陷。已排除没有建立触发链的推测性问题，避免把潜在风险、旧文档要求和已修复历史问题重复计为当前缺陷。
 
@@ -314,12 +304,12 @@ Rust 原始结果命中 14 个包、23 条数据库记录，其中包含两组 G
 
 | 编号 | 已实施修复 | 回归重点 |
 |---|---|---|
-| B01 | [黑标壳](D:/Project/rust/delta-auto-tools/src/components/app/blackmark-shell.tsx:64) 的工具容器 key 包含 reloadNonce，与战地壳一致 | 配置切换后读取新表单，旧表单不自动写回新配置；身份事件与命令响应不重复重载 |
-| B02 | [保存任务](D:/Project/rust/delta-auto-tools/src/hooks/use-bootstrap-form.ts:167) 绑定 Profile 身份、会话与挂载有效期；[revision 刷新](D:/Project/rust/delta-auto-tools/src/hooks/use-profile.tsx:283) 直接核验身份，重试前后均检查任务有效性 | 卸载、排队、刷新途中切换、A→B→A、本窗口同 ID 重新应用、迟到事件；保留同 Profile 后台 revision 推进后的单次重试 |
-| B03 | [利润窗口](D:/Project/rust/delta-auto-tools/src-tauri/src/special_ops/mod.rs:1462) 接收运行快照，只把 Round 视为 active_round；scheduler 的 active_run 仍阻止任意运行并发 | 七种试运行结束后查询仍可继续；正式轮次必须等 end_active_round 才释放相位 |
-| B04 | [自动保存](D:/Project/rust/delta-auto-tools/src/hooks/use-autosave.ts:37) 在撤销、禁用、卸载时使旧版本失效；旧成功响应更新保存基线，表单只在没有后续编辑时回填 | updateForm、直接 setForm、手动保存及同批撤销；最终界面与磁盘均恢复撤销值 |
-| B05 | [子弹执行子集](D:/Project/rust/delta-auto-tools/src-tauri/src/special_ops/mod.rs:3615) 取当前任务 ID 与冻结配置交集，再核验最新成功日、重试预算及人工失败；空集跳过战术部门导航 | 限时商品补偿不重跑原子弹；已成功、次数耗尽、人工失败、已删除目标跳过；执行日用于筛选和持久化，冻结点击点及顺序保留 |
-| B06 | [交易行制作基线](D:/Project/rust/delta-auto-tools/src-tauri/src/special_ops/market_runtime.rs:252) 移到入口点击前；首次购买前与后续购买之间检查停止边界及新到期制作 | 入口点击/等待期间到期会让位；未到期制作不打断；紧急停止、暂停、窗口关闭优先 |
+| B01 | [黑标壳](../../src/components/app/blackmark-shell.tsx#L64) 的工具容器 key 包含 reloadNonce，与战地壳一致 | 配置切换后读取新表单，旧表单不自动写回新配置；身份事件与命令响应不重复重载 |
+| B02 | [保存任务](../../src/hooks/use-bootstrap-form.ts#L167) 绑定 Profile 身份、会话与挂载有效期；[revision 刷新](../../src/hooks/use-profile.tsx#L283) 直接核验身份，重试前后均检查任务有效性 | 卸载、排队、刷新途中切换、A→B→A、本窗口同 ID 重新应用、迟到事件；保留同 Profile 后台 revision 推进后的单次重试 |
+| B03 | [利润窗口](../../src-tauri/src/special_ops/mod.rs#L1462) 接收运行快照，只把 Round 视为 active_round；scheduler 的 active_run 仍阻止任意运行并发 | 七种试运行结束后查询仍可继续；正式轮次必须等 end_active_round 才释放相位 |
+| B04 | [自动保存](../../src/hooks/use-autosave.ts#L37) 在撤销、禁用、卸载时使旧版本失效；旧成功响应更新保存基线，表单只在没有后续编辑时回填 | updateForm、直接 setForm、手动保存及同批撤销；最终界面与磁盘均恢复撤销值 |
+| B05 | [子弹执行子集](../../src-tauri/src/special_ops/mod.rs#L3615) 取当前任务 ID 与冻结配置交集，再核验最新成功日、重试预算及人工失败；空集跳过战术部门导航 | 限时商品补偿不重跑原子弹；已成功、次数耗尽、人工失败、已删除目标跳过；执行日用于筛选和持久化，冻结点击点及顺序保留 |
+| B06 | [交易行制作基线](../../src-tauri/src/special_ops/market_runtime.rs#L252) 移到入口点击前；首次购买前与后续购买之间检查停止边界及新到期制作 | 入口点击/等待期间到期会让位；未到期制作不打断；紧急停止、暂停、窗口关闭优先 |
 
 前端回归执行真实 `ProfileProvider`、`BlackmarkShell`、`useBootstrapForm` 和 `useAutosave`，仅替换 IPC 与浏览器环境。初始 15 项回归在修复前有 12 项失败；修复后扩展至 23 项全部通过。交叉复核另补“后台 revision 推进后重命名配置”用例，避免把元数据事件误判为重新应用并丢弃未保存编辑。初始化延迟、StrictMode 旧加载响应、刷新期间卸载或继续编辑、切换失败后的 saving 清理也纳入回归。
 
@@ -340,8 +330,8 @@ Rust 新增回归在旧行为下确认试运行相位、子弹子集/运行态�
 
 本轮各验证阶段独立执行，全量前端测试通过覆盖率命令执行，未额外重复运行全量普通 Vitest 或完整 `bun run check`。严格 Clippy 未通过，不能宣称全量质量门禁通过。Q01 的六处告警、D01 依赖风险及精简建议仍待后续处理。
 
-同步文档：[配置系统](D:/Project/rust/delta-auto-tools/droid-wiki/systems/profile-system.md)、[系统架构](D:/Project/rust/delta-auto-tools/droid-wiki/overview/architecture.md)、[特勤处](D:/Project/rust/delta-auto-tools/droid-wiki/features/special-ops.md)。
+同步文档：[配置系统](../../droid-wiki/systems/profile-system.md)、[系统架构](../../droid-wiki/overview/architecture.md)、[特勤处](../../droid-wiki/features/special-ops.md)。
 
 验证边界：没有启动真实游戏自动化，没有进行安装包签名或更新安装实测。现有 Profile 事件不携带操作来源，本轮没有扩展事件格式；同 ID 重新应用由本窗口命令成功路径处理，元数据事件保持编辑，不将其擅自解释为跨窗口重新应用。
 
-本轮日志：[前端构建](C:/Users/xuyue/AppData/Local/Temp/delta-fixes-20261020/build.log)、[前端覆盖率](C:/Users/xuyue/AppData/Local/Temp/delta-fixes-20261020/coverage.log)、[Rust 测试](C:/Users/xuyue/AppData/Local/Temp/delta-fixes-20261020/rust-test.log)、[严格 Clippy](C:/Users/xuyue/AppData/Local/Temp/delta-fixes-20261020/clippy.log)、[CodeGraph 同步](C:/Users/xuyue/AppData/Local/Temp/delta-fixes-20261020/codegraph-sync.log)。
+修复阶段的原始日志未纳入仓库。可用上表命令及[质量门禁脚本](../../scripts/check.ps1)复查。

@@ -1,6 +1,6 @@
-# 特勤处自动化（开发中）
+# 特勤处自动化
 
-`special_ops` 保存账号级制作台、子弹兑换和调度状态。每个账号包含 4 台制作台；同一账号的到期制作任务聚合处理。每日兑换时间按 `Asia/Shanghai` 的 `HH:mm` 解释。
+特勤处支持按账号调度四制作台、子弹兑换、限时商品检查和交易行购买。每日兑换时间按固定 UTC+8 解释，以 `HH:mm` 配置。参见 [使用教程](../../docs/特勤处使用教程.md)、[1.1.0 发布说明](../../docs/releases/v1.1.0.md) 和 [时间换算实现](../../src-tauri/src/special_ops/mod.rs#L12124)。
 
 `defaultBusinessConfig` 保存四制作台启用状态、时长、制作物品备注及有序子弹业务目标；子弹目标包含稳定 ID、备注、普通/赛季类型、指定点击点、A/D 重置后向下滚动次数和顺序。兼容字段 `scrollDirection` 在 normalize 时固定为 `down`，不参与 UI 或 runtime。账号默认继承；开启 `independentSettingsEnabled` 时复制当时默认配置并改用账号独立业务配置，关闭时二次确认并永久删除独立配置。`startedAtMs`、`finishesAtMs`、制作台状态、账号失败记录及当天子弹状态仍按账号保存，切换继承模式不得重算或删除这些运行态。旧 JSON 的制作台缺失备注时补空字符串，旧子弹 `name` 迁入 `note`、点击点补空；迁移幂等且保留运行态。
 
@@ -10,7 +10,7 @@
 
 单项判定入口不只看 `manualFailure`。`NavigationTimedOut` 只写 `ManualCheckRequired` 且 `stationKind` / `ammoTargetId` 均为空，因此制作台 `Uncertain` 或账号处于 `ManualCheckRequired` 时也必须给出任务行入口；只有 `NeedsManualLogin` / `LoginFailed` 才退回账号页处理，前端 `timelineTaskAllowsInlineCorrection` 与后端 `account_blocks_task_correction` 同步这条判定。选择“正在制作”时剩余时间预填异常前的存量计时，留空或填 0 表示继承 `finishesAtMs`；后端确实没有可继承值时才拒绝并要求填写 1 分钟至 168 小时。
 
-全部非 `Ready` 账号显示“已人工检查”，`special_ops_confirm_account_manual_check` 恢复账号 `Ready` 并按存量 `finishesAtMs` 还原 `Uncertain` 制作台（未来时间→`Crafting`，已过→`Ready`，无计时→`Idle`），不改子弹成功日或 retry。只清账号状态会留下 `Uncertain` 制作台，它在调度与任务栏双重过滤下永久消失。
+非 `Ready` 账号可用「已人工检查」恢复 `Ready`。`Uncertain` 制作台按原 `finishesAtMs` 还原，有未来计时为 `Crafting`，已到期为 `Ready`，无计时为 `Idle`。该操作保留子弹成功日和重试次数。参见 [账号状态恢复](../../src-tauri/src/special_ops/mod.rs#L1879)。
 
 后端 gate `account_allows_manual_check` 必须与前端按钮的显示条件严格一致，判定式是 `!matches!(status, Ready)`：只列举 `NeedsManualLogin` / `LoginFailed` / `ManualCheckRequired` 会漏掉 `Uncertain` 与 `Isolated`（前者是紧急停止或未分类故障的 catch-all，后者由仓库空间不足升级而来），而前端对这两种状态同样渲染按钮 -> 点击拿到一句被顶部横幅吞掉的报错 -> 用户看到的是「任务栏说去账号页处理，账号页点已人工检查没反应，只有一键恢复能救」。同理，账号级动作（已人工检查 / 一键恢复）的失败原因必须落在按钮旁边的 inline alert 里：页头横幅在账号列表滚动位置上不可见，报错等于没报。
 
@@ -26,7 +26,7 @@
 
 ## 区域校准
 
-校准结果全局共享，不随账号或 Profile 复制。UI 不要求用户填写环境名称、显示器、分辨率、DPI 或窗口模式，只维护一套当前校准结果。旧版本存在多套环境时，加载后保留当时选中的一套。
+校准环境由同一 Profile 内各账号共享。Profile 保存校准引用和参考图片路径，图片原文件留在本地。账号独立配方点、子弹目标与交易行商品入口另存于账号业务配置。参见 [业务字段](../../src-tauri/src/special_ops/mod.rs) 和 [快照类型](../../src-tauri/src/profile/types.rs)。
 
 静态 UI 的 `recognitionRegion` 使用模板匹配，由用户选择一张本地参考图片，路径随校准目标保存到 `special_ops_settings.json`。登录试运行使用 8 项 WeGame 校准：`wegame.loginMode`、`wegame.loginFormReady`、`wegame.login`、`wegame.gameEntry`、`wegame.launch` 为 template 区域；`wegame.accountDropdown` 为账号列表展开点击点；`wegame.accountList` 为 Windows OCR 扫描区域；`wegame.selectedAccount` 为顶部已选账号双击复制区域。`runtime.mouseParking` 是 special_ops 独占的全局点击点，三类试运行都必须配置；每次业务点击、滚轮或按键完成后，执行器先把鼠标移至该点，下一步才截图，避免 hover 或鼠标遮挡污染识别区域。该点不影响 Timer、Rapidfire、Morse、Recognition 等其他工具。账号身份只取唯一纯数字 QQ。工具不保存或输入密码；用户需提前在 WeGame 登录账号并勾选“记住密码”。工具不读取或比对 WeGame/游戏 ID、UID，账号选择后只通过 Unicode 剪贴板精确复核 QQ。子弹目标不再使用共享 `ammo.target` 或已选名称 OCR；每个业务目标通过 `business.ammo.<targetId>` 与可选账号上下文写入自己的单点坐标。点击点不保存参考图。用户可替换或清除模板图片；游戏 UI 更新后应重新上传当前版本样本。区域坐标定义截图范围，参考图定义匹配目标，两者缺一时不得启动模板识别步骤。图片文件被移动或删除时路径失效，后续执行器必须报告缺失并暂停对应步骤。
 
@@ -121,7 +121,11 @@
 
 `ScheduleSnapshot` 除现有 `dueAccounts` 和 `nextWakeAtMs` 外，返回 `timelineStartMs`、`timelineEndMs` 与排序后的 `timelineTasks`。制作任务来自启用制作台的实际 `finishesAtMs`；子弹任务来自当天尚未成功的启用目标，并在次日兑换时间落入窗口时投影次日目标。可定位失败任务即使不具备 runtime eligibility 也投影为当前到期，并携带 `manualFailure`；非 `Ready`、登录失败、状态不确定或隔离账号仍展示任务并携带 `accountStatus`，但这不代表 runtime 允许执行。
 
-前端按小时分组显示未来 24 小时内有任务的时段，空小时不占位；每分钟刷新当前时间和权威 bootstrap。逾期任务保留原计划时间，延迟固定显示“0 分钟后”。任务按执行顺序排序，对齐 `build_round_plan_with_profit`：已到期任务排在前面并按账号配置顺序分桶（同账号内按时间），未到期任务整体排在其后并按时间优先、账号顺序次之，同键再按制作台顺序与任务 ID 定序。未到期桶保留账号顺序作次键，避免同毫秒未来制作台被拆进多个 `AccountRoundTask`。视觉分组以每组第一项为锚，仅把严格小于 10 分钟的后续任务合并到同一视觉块，不链式扩展、不改执行时间、不提供拖动或改期入口。结构化制作失败行显示三个单项按钮；结构化子弹失败行显示两个单项按钮；账号级人工状态显示“已人工检查”。制作 scheduler 使用制作台实际完成时间触发，不使用视觉分组结果；启用联网利润筛选时，子弹任务额外显示等待查询、截止查询中、等待 5 分钟补查、已达标、当前轮次；当天已轮空目标不投影到任务时间轴，调度仍保留当天不兑换结果。
+后端投影制作、子弹、限时商品和交易行任务。到期项按账号顺序，再按计划时间排序，未来项按计划时间、账号顺序排序。实际轮次另将交易行桶排在所有已到期非交易行桶之后。参见 [时间轴](../../src-tauri/src/special_ops/mod.rs#L12276) 和 [轮次规划](../../src-tauri/src/special_ops/round_planner.rs)。
+
+战地时间轴按小时展示，逾期项显示「0 分钟后」。严格小于 10 分钟的任务按首项计划时间合并展示。黑标表格在计划时间到达时显示「现在」。两种显示均保留任务原始计划时间。参见 [战地时间轴](../../src/components/app/special-ops-page.tsx) 和 [黑标时间轴](../../src/components/app/special-ops-blackmark-view.tsx)。
+
+启用联网利润筛选后，利润消息随任务投影。当天已轮空目标从时间轴移出。可定位的制作或子弹失败支持在对应任务行校正，登录问题在账号页处理。参见 [调度投影](../../src-tauri/src/special_ops/mod.rs#L12276)。
 
 ## 联网利润筛选
 
@@ -176,7 +180,7 @@ scheduler 对运行状态采用两种判定：任意试运行或正式轮次存�
 
 到期桶的 `scheduledAtMs` 取桶内最早完成时间，`freeze_round_run` 冻结制作配置时必须用 `scheduledAtMs.max(frozenNowMs)`：`select_due_craft_tasks` 按 `finishesAtMs <= frozenNowMs` 过滤，直接把桶的最早时间当过滤基准会丢掉同桶里完成更晚但同样已到期的制作台，桶被冻结阶段重新拆成一台一轮。未来桶必须保留自身计划时间才能通过过滤，因此只能取 `max` 而非固定用当前时间。
 
-补偿任务复用冻结业务配置时，执行范围以当前 `AccountRoundTask.ammo_target_ids` 为准。限时商品单独补偿的子弹子集为空，必须跳过子弹分支；不能重新执行原账号桶的全部冻结目标。实际执行前再核对当天成功记录、重试预算及人工失败，使用最新运行态，保留冻结的点击点和业务顺序。
+补偿任务以当前 `AccountRoundTask.ammo_target_ids` 为目标范围。限时商品单独补偿的子弹子集为空，执行时跳过子弹分支。实际兑换前核验目标仍存在、当天无成功记录、重试次数小于 `2`、未留下人工失败。点击点和执行顺序来自轮次冻结配置。参见 [目标重检](../../src-tauri/src/special_ops/mod.rs#L3615) 和 [军需处轮次入口](../../src-tauri/src/special_ops/mod.rs#L7658)。
 
 冻结缓存键 `FrozenRoundAccountKey = (String, i64, bool)`，第三位是「是否交易行桶」。交易行独立成桶后，同账号可以同时存在非交易行桶与交易行桶，而两者的 `scheduledAtMs` 都是分钟对齐的（子弹取每日兑换时间、交易行取窗口起点）；配成同一分钟时 `(accountId, scheduledAtMs)` 二元组完全相同 -> `collect()` 只留下后插入的交易行桶 -> 非交易行桶拿到 `craft: []` / `ammo: None` 的冻结配置，制作与子弹被静默跳过。
 
@@ -186,13 +190,17 @@ scheduler 对运行状态采用两种判定：任意试运行或正式轮次存�
 
 应用启动强制保持暂停，scheduler 默认未 armed。用户点击“继续”时先执行完整业务 preflight；任一必需 template 未测试或验证失效时保持暂停并返回具体目标，不创建窗口、不启动键鼠流程。校验和暂停状态持久化成功后立即 armed：逾期制作与当天子弹立即进入 round，未来任务按上述 10 分钟规则等待或留给下一轮；配置页不提供手动启动到期轮次入口。本轮结束后 scheduler 继续等待下一制作完成时间或每日兑换时间。每日兑换时间前 5 分钟内到期的制作任务延迟至兑换时间合并；已成功或当天重试耗尽的子弹不再加入。操作提示窗页面加载超时时，scheduler 保持 armed、不创建 worker、不发送键鼠，1 秒后重试同一到期动作；提示窗挂载后主动读取权威 bootstrap 的 `runSnapshot`，避免错过窗口创建早期的运行事件。scheduler 使用单 worker、`Notify` 唤醒和最长 30 秒健康检查；设置保存、人工校正和 round 完成会立即唤醒。定时器晚醒超过 60 秒视为休眠或系统时间跳变，保存暂停、请求 active round 停止、刷新逾期任务并聚焦主窗口；用户继续后不复用休眠前游戏会话。判定晚醒必须用 poll 成功返回的 `nowMs`；poll 本身失败不算时间跳变，交给下一轮循环写真实错误原因。全局总开关关闭时 disarm，应用退出时 shutdown。
 
-scheduler 启动到期轮次失败分两类。poll 与 `freeze_round_run` 的过滤条件不完全一致（利润 gate、business config、运行态在两次读取之间可能变化），因此“当前没有到期特勤处任务”“当前没有到期制作或子弹任务”“处于暂停状态”“总开关已关闭”“试运行尚未完成清理”“配置保存已陈旧”属于正常竞态，只记 warn 并 `RetryAfter(30s)`，不暂停自动化；其余错误才全局暂停。空计划文案由常量 `EMPTY_ROUND_PLAN_ERROR` 同时供 `freeze_round_run` 抛出与分流列表匹配，禁止两处各写字面量：一旦漂移，利润达标当天的空计划竞态会被判成故障全局暂停，而暂停会停掉当天所有查询与轮次。暂停本身不再清 `qualifiedRuleIds`（`paused` 分支已改为只取消 in-flight 查询），但被误判暂停仍会让当天卡在原地，且 `pausedReason` 会写进一个用户看不懂的原因。所有自动暂停把原因写入 `SpecialOpsSettings.pausedReason`，页头以 warning alert 展示“自动化已暂停：{原因}”。用户手动切换暂停或继续都会清空该字段 -> UI 只在“不是我点的”时给出解释。`special_ops_save_settings` 强制沿用当前进程内的 `paused` 与 `pausedReason`，前端草稿不得回滚运行态；只有 `special_ops_set_paused` 与自动暂停路径能改这两个字段。
+调度启动时，空计划、配置 revision 陈旧、试运行尚未清理等竞态进入 `RetryAfter(30s)`。其余启动错误会触发全局暂停。已记录的利润资格与当前查询分开管理。参见 [启动错误分流](../../src-tauri/src/special_ops/mod.rs#L10024)。
+
+自动暂停将原因写入 `SpecialOpsSettings.pausedReason`，黑标与战地页头显示该原因。无进行中轮次时手动切换暂停或继续会清除该字段。运行中请求暂停会在轮次停止时保存原因「用户请求暂停」。普通表单保存沿用当前运行态的 `paused` 和 `pausedReason`。参见 [暂停命令](../../src-tauri/src/special_ops/mod.rs#L11565)、[轮次暂停](../../src-tauri/src/special_ops/round_runner.rs#L319) 和 [页头提示](../../src/components/app/special-ops-page.tsx#L1445)。
+
+定时暂停按固定 UTC+8 生效，支持跨日时段。开始时段包含开始分钟，结束分钟恢复调度资格。定时暂停期间保留任务投影。参见 [定时暂停](../../src-tauri/src/special_ops/mod.rs#L12154)。
 
 `SettingsCoordinator::with_runtime_change` 在每次 runtime 写入（制作开始、子弹成功、账号失败等）时递增全局 revision，但不 emit `profile://changed`。其他工具（如 Rapidfire）的 autosave 携带的 `settingsRevision` 在特勤处运行期间可能因此变陈旧，提交时后端拒绝并返回「配置保存已陈旧」。前端 `useBootstrapForm` 仅在保存任务仍有效、且刷新返回的 Profile 身份与发起保存时一致时，使用最新 revision 重试一次。切换配置、卸载或后续编辑已使任务失效时，旧 payload 不得借新 revision 重发。
 
 ## 当前边界
 
-已实现配置持久化、24 小时任务投影、暂停配置、账号/制作台/有序子弹点击与滚轮配置、区域框选、模板双采样测试、原生单账号登录、游戏内导航、单账号单制作台制作试运行、当前账号四制作台批处理、单账号真实子弹兑换试运行、多账号制作与当天子弹合并 round、后台 scheduler，以及无按钮 operation window。默认子弹兑换顺序、账号独立设置与利润业务目标表默认折叠，不保存展开状态。`ammo.confirm` 和 `ammo.success` 均使用用户参考图模板，不做识色。完整游戏/WeGame 崩溃恢复尚未实现，自动轮次仍需桌面开发版实机验收。
+桌面版提供登录、导航、制作、子弹、限时商品和交易行试运行。真实输入前检查校准项，运行提示窗展示当前步骤和倒计时。子弹确认与兑换结果均使用用户参考图匹配。参见 [命令注册](../../src-tauri/src/lib.rs) 和 [特勤处实现](../../src-tauri/src/special_ops/mod.rs)。
 
 ## Tauri Commands
 
@@ -204,8 +212,8 @@ scheduler 启动到期轮次失败分两类。poll 与 `freeze_round_run` 的过
 | `special_ops_start_craft_trial` | 运行当前账号指定单制作台试运行 |
 | `special_ops_start_craft_batch_trial` | 冻结当前账号到期制作台并按固定顺序批处理 |
 | `special_ops_start_ammo_trial` | 冻结当前账号全部启用子弹，按普通组、赛季组执行真实兑换并即时保存结果 |
-| `special_ops_start_due_round` | 冻结全部到期制作与当天子弹任务，按账号顺序执行多账号自动轮次 |
-| `special_ops_confirm_account_station_states` | 原子保存四制作台及当天全部启用子弹状态；`Uncertain` / `Isolated` 可恢复 `Ready` |
+| `special_ops_start_due_round` | 冻结已到期制作、子弹、限时商品和交易行任务，执行多账号轮次 |
+| `special_ops_confirm_account_station_states` | 原子应用选择的制作台和子弹状态 |
 | `special_ops_confirm_account_manual_check` | 确认账号级人工问题（登录、账号列表扫描、二次导航超时、紧急停止后的 `Uncertain`、仓库不足的 `Isolated`）；gate 为 `!matches!(status, Ready)`，恢复 `Ready`、按存量计时还原 `Uncertain` 制作台、清被 `ammoTargetId` 指名的子弹目标失败，不改子弹成功日与 retry |
 | `special_ops_restore_account_state` | 一键恢复单账号或全部账号异常：账号回 `Ready`、`Uncertain` 制作台按存量计时还原、失败子弹解冻、清当天 `lastSuccessDay`、限时商品 `Failed` 回 `Pending` |
 | `special_ops_confirm_station_state` | 只校正时间轴中结构化定位的失败制作台，保留其他子弹失败 |
@@ -215,32 +223,22 @@ scheduler 启动到期轮次失败分两类。poll 与 `freeze_round_run` 的过
 
 ### 限时商品与交易行
 
-限时商品任务固定在 Asia/Shanghai 每日 12:00、20:00 创建。运行步骤为 Tab、识别点击部门、固定等待点击军需处、固定等待点击进入军需处、识别点击研发部门，随后等待 `limitedSupply.researchDelayMs` 再识别 `limited.ready` 与 9 个 `limited.color.1`–`limited.color.9` 区域。与子弹同时到期时复用前三个军需处入口动作。任意区域命中配置颜色即记录高价值提醒；不执行购买。高价值结果保存 `matchedColorIndexes`（配置颜色 1 / 2，可同时命中），账号校正面板和任务栏展示「命中颜色 1」「命中颜色 2」或「命中颜色 1 和 2」。
+#### 限时商品检查
 
-研发部门点击后必须先等 `researchDelayMs` 才识别页面（`LimitedRunConfig.enter_delay`）。点完立刻采样时 `limited.ready` 有机会在**上一页**连续命中两次直接放行，后续识色跑在错误页面上、两次采样同样“稳定”，约 800ms 内就写下高价值 -> 表现为只点到研发部门就关游戏并标记发现高价值，实际没有检查。
+限时商品按 UTC+8 每日 `12:00`、`20:00` 检查。与子弹同轮时复用军需处入口。点击研发部门后先等 `researchDelayMs`，匹配 `limited.ready`，然后按 `A → D` 复位列表位置，再取样识别。此流程生成高价值提醒。参见 [周期配置](../../src-tauri/src/special_ops/limited_supply.rs) 和 [限时商品分支](../../src-tauri/src/special_ops/limited_supply_runtime.rs#L246)。
 
-当前周期的任务**检查完即出栏**：`build_timeline_tasks` 中只有 `outcome == Pending` 的限时商品任务才进入任务栏，`noHighValue` / `highValue` / `failed` 任意终态都立即出栏。任务消失后不会自动重跑——「每周期只跑一次」由 `limited_supply_due`（只认换周期或 `pending`）单独保证，重跑只由人工触发。任务栏不再渲染 `limitedOutcome` 结果行或”已查看高价值商品”按钮；确认与重新检查两个入口均移至账号人工校正面板（`CorrectionLimitedSupply`）。未确认 `highValue` 时”已查看高价值商品”按钮才显示，调用 `special_ops_acknowledge_limited_supply`；重新检查按钮四种终态全可点，调用 `special_ops_recheck_limited_supply` 把状态复位到 `pending`，同时重开任务栏的出栏 gate 和 `limited_supply_due` gate。失败原因仍只写入 `limitedSupply.lastError`。
+两次采样的命中区域、颜色和可选识图结果须一致。任一区域稳定命中颜色或可选模板稳定命中时，记录 `HighValue`。稳定无命中记录 `NoHighValue`，采样直到超时仍不一致则记录 `Failed`。参见 [双采样判定](../../src-tauri/src/special_ops/limited_supply_runtime.rs#L156)。
 
-`special_ops_recheck_limited_supply` 把账号的 `LimitedSupplyAccountState` 复位到 `pending`，但**保留** `cycleId`——任务栏用 `state_matches`（`account.limited_supply.cycle_id == cycle.id`）把结果认领到当前周期任务上，清掉 `cycleId` 会断开这个关联。命令拒绝周期已变化和状态仍为 `pending` 两种请求。
+当前周期的未确认高价值结果保留在时间轴，仅作提醒。战地时间轴提供结果摘要和确认按钮，黑标在账号人工校正面板确认。在人工校正面板选择「重新检查」保留原周期 ID 并复位为 `Pending`，使当前周期再次可执行。参见 [时间轴过滤](../../src-tauri/src/special_ops/mod.rs#L12530) 和 [确认与重查入口](../../src/components/app/special-ops-page.tsx#L492)。
 
-已检查过的周期出栏后不可再被 planner 调度——两个门的 AND 关系：任务必须同时出现在 `schedule.timeline_tasks`（`build_timeline_tasks` 产出，只接受 `pending`）且 `DueAccount.limited_supply_due` 为真（`build_schedule_with_profit_runtime` 产出，同样只认换周期或 `pending`），`build_round_plan_with_profit` 的 `is_due` 拿时间轴任务去匹配 `due_accounts`。出栏后 `is_due` 永远匹配不到 -> 本周期彻底不可重跑。放宽任一侧 gate 接受终态都会复现无限重查的 bug，因此严格同源。重跑只由 `special_ops_recheck_limited_supply` 人工触发（复位到 `pending` 同时重开两侧 gate），常驻状态不会导致自动重跑。
+校准项包括 `ammo.researchDepartment`、`limited.ready`、九个 `limited.color.*` 识色区域和可选的 `limited.image.1` 模板。后端接受研发部门等待 `0–60000 ms`、就绪超时 `5000–60000 ms`。默认等待 `3000 ms`、就绪超时 `10000 ms`。参见 [设置默认值](../../src-tauri/src/special_ops/limited_supply.rs)、[范围校验](../../src-tauri/src/special_ops/mod.rs#L2735) 和 [校准冻结](../../src-tauri/src/special_ops/mod.rs#L3928)。
 
-`compare_samples` 判定 `highValue` 的条件是两次采样的命中区域集合**完全相等**（哪怕只有 1 个区域命中），且该区域两次命中的目标颜色相同——9 个区域里任意一个稳定命中即可判高价值。取交集非空就判定会把命中抖动（第一次命中 1、3，第二次只命中 3）算成一致；只读第二次采样的颜色会把跨色命中（第一次颜色 1、第二次颜色 2）算成稳定结果。两者都会误报高价值，因此都必须继续采样，直到超时写入 `failed`。两次均无命中仍直接判 `noHighValue`。
+#### 交易行购买
 
-交易行任务固定在每日 02:00–04:00。同账号桶里有子弹或限时商品任务时，先点一次 `market.backToEntry`（校准名「返回大厅列表点击点」）把界面从部门页退回大厅列表，再识别点击 `market.entry`；没有部门任务时界面本来就在大厅，跳过这一步——提前点会把界面带进别的面板。判定条件是 `!task.ammo_target_ids.is_empty() || task.limited_supply_cycle_id.is_some()`，不是「进入交易行流程就点」。随后按账号或全局配置点击商品入口，OCR `market.price`；价格小于等于设定值点击 `market.buy`，再点击独立的 `market.confirm` 最终确认购买点，否则点击 `market.return` 返回并继续，按购买次数计数，不判定购买成功。04:00 后任务标记关闭且不补做次日。交易行配置包含启用状态、购买次数、商品备注、最高价与商品入口点击点；账号关闭独立设置时继承默认配置。
+全局交易行窗口默认 `02:00–20:00`，可配置，时区为 UTC+8。每个账号继承默认购买配置或使用独立的启用状态、次数、商品备注、最高价和商品入口。开窗期间扫描 `market.price`，价格不高于最高价时执行购买与确认点击，然后保存当日次数并返回列表。购买次数按点击确认计数。参见 [配置默认值](../../src-tauri/src/special_ops/market_purchase.rs)、[设置入口](../../src/components/app/special-ops-page.tsx#L1695) 和 [购买流程](../../src-tauri/src/special_ops/market_runtime.rs)。
 
-任务栏渲染 `已购买 N/M · <状态>`（`marketCompletedCount` / `marketTargetCount` / `marketStatus`）。后端一直在下发这三个字段，前端不渲染的话上调购买次数后任务栏毫无变化 -> 用户以为配置没生效。
+进入 `market.entry` 前检查已到期制作台。入口点击和等待后，在第一次购买及每次购买循环开始前检查紧急停止、暂停、时间窗、次数和新到期制作，必要时让位。让位后制作台优先，交易行用已保存次数续跑，同账号可复用会话。参见 [交易行循环](../../src-tauri/src/special_ops/market_runtime.rs#L235) 和 [轮次队列](../../src-tauri/src/special_ops/round_runner.rs#L586)。
 
-当天的两个终态（`Completed` / `WindowClosed`）都只在 `completedCount >= purchaseCount` 时出栏，出栏条件对购买次数敏感：把次数从 1 调到 3，任务立刻回到任务栏继续买剩下 2 次，不需要一键恢复。planner 的 `market_purchase_due` 因此不再筛状态白名单，只看 `completedCount < purchaseCount`，与任务栏严格互补——planner 比任务栏严会出现「任务栏有任务、点继续却不执行」。例外：当天 `PriceRecognitionFailed` 若带未来 `priceRetryAtMs`，任务栏保留并把计划时间提到冷却点，planner 冷却期内跳过；冷却结束且窗口仍开则再到期。无冷却时间戳的旧存档视为可立刻重试。一键恢复清冷却并放回 `Pending`。`WindowClosed` 只在 `minute >= windowEndMinute` 时写入，而 `is_current` 蕴含窗口开着（`market_start_projections` 在 `minute >= end` 时只投影明天），所以能看见当天 `WindowClosed` 只有一种情形：窗口结束时间被人为延后，那正是应该继续买的场景。
+连续三个商品页均无法识别价格时，交易行补偿任务插入剩余到期任务队尾。补偿仍失败会记录 `PriceRecognitionFailed` 并冷却一小时，窗口仍开放时才有机会续跑。一键恢复可清除冷却。战地时间轴显示购买计数与业务状态，黑标表格显示计数和通用任务状态。参见 [购买循环](../../src-tauri/src/special_ops/market_runtime.rs#L270)、[冷却写入](../../src-tauri/src/special_ops/mod.rs#L8071)、[战地时间轴](../../src/components/app/special-ops-page.tsx#L604) 和 [黑标时间轴](../../src/components/app/special-ops-blackmark-view.tsx#L185)。
 
-当前账号必须跑满配置购买次数才切换下一账号。交易行窗口内制作台优先：点 `market.entry` **之前**记录制作基线，若已有到期制作立即 `YieldedForCraft`。入口点击与固定等待结束后、首次购买前重新检查；等待期间到期的制作同样优先。循环在每次原子流程开始前检查紧急停止、暂停、窗口关闭、购买完成及新到期制作，已开始的原子流程保持完整执行。`MarketDriver::latest_due_craft_at_ms()` 在已到期制作里取最晚计划时间，与入口前基线比较。取 `max` 而非 `min` 是因为循环内要回答「有没有新制作到期」，`min` 会被陈旧任务永久钉住；不因同一旧任务反复中断购买。让位时点击 `game.specialOps`（交易行与大厅共用特勤处入口）进入四制作台；同账号保持会话，跨账号才关游戏切号。让位后仍按 `market_retry_task` 排在最后一个已到期制作之后，按已保存次数续跑。
-
-`market.price` OCR 或截图失败按本页未识别处理。连续三个商品页后本轮把该账号交易行插到剩余到期任务队尾重试一次（插在远期 lookahead 之前）。队尾补偿仍失败则写入 `priceRetryAtMs = now + 1h`，任务栏保留、`scheduledAtMs` 提到该时刻、planner 冷却期内跳过；冷却结束且窗口仍开则再开一轮，仍走「三页失败→队尾重试」，直到窗口结束。禁止升级成系统暂停。一键恢复清冷却并放回 `Pending`。旧存档只有 `PriceRecognitionFailed`、没有冷却时间戳的，视为冷却已过，允许立刻再跑。
-
-试运行 command：`special_ops_start_limited_supply_trial`、`special_ops_start_market_trial`；两者都在运行中被 `ensure_no_active_special_ops_run` 拦截，`special_ops_recheck_limited_supply` 同样如此。交易行试运行支持 `inspectOnly` 和 `realSingleAttempt`，不写正式购买次数；限时商品颜色测试只双采样，不写正式周期结果。
-
-`ammo.researchDepartment` 与 `limited.ready` 使用用户参考图模板；页面暴露 `limited.ready` 超时与「研发部门页面等待（ms）」两项配置，后者即 `limitedSupply.researchDelayMs`（0–60000，默认 3000），preflight 校验上限并在 runtime 作为识别页面前的固定等待。9 个识色区域测试显示双采样命中颜色与距离。颜色 1/2 使用原生 `input[type=color]`，可打开系统颜色面板使用吸管，也可输入 `#RRGGBB`；不保存截图。9 个 `limited.color.1`–`limited.color.9` 区域只用于正式 `AnyPixel` 识别与测试。`market.entry` 为模板识别与点击区域，命中后才点击入口；`market.price` 仅为 OCR 区域，`market.confirm` 为独立最终确认购买点击点。限时商品与交易行试运行正常结束后停放鼠标到 `runtime.mouseParking`，其他试运行不增加停放动作。
-
-五类运行 command 的运行态通过 `special-ops://run-changed` 同时发送到主窗口与 `special-ops-operation` window；payload 只有带 `runKind` 的 `LoginRunSnapshot`，round 可附带 `roundProgress`，不得包含 QQ 密码。
-
-当前应用自定义 commands 只通过 `generate_handler![]` 注册，尚未整体迁移到 Tauri app ACL。不得只为单个 command 创建局部 permission；这会生成 `default_permission: null` 的 `__app-acl__`，导致 `special_ops_get_bootstrap` 等未列入 allow 的既有 commands 被拒绝。
+`special_ops_start_limited_supply_trial` 和 `special_ops_start_market_trial` 分别试运行两项业务。交易行可选 `inspectOnly` 或 `realSingleAttempt`，后者发送实际购买输入，均独立于正式计数。限时商品颜色测试返回双采样结果。参见 [命令注册](../../src-tauri/src/lib.rs)、[交易行试运行](../../src-tauri/src/special_ops/market_runtime.rs#L169) 和 [试运行接口](../../src-tauri/src/special_ops/mod.rs)。

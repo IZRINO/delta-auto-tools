@@ -1,76 +1,71 @@
 # 测试
 
-## 前端测试（Vitest）
+## 统一质量门禁
 
-前端测试与源文件同目录放在 `src/` 下，使用 Vitest。运行全部测试用 `bun run test`，带覆盖率用 `bun run test:coverage`。coverage 统计 `src/**/*.{ts,tsx}`，全局阈值为 lines 25.49%、statements 25.67%、functions 22.31%、branches 25.76%；`autosave-queue.ts`、`tauri-listener.ts`、`recognition-card-reducer.ts` 的 lines 阈值为 90%。
+本地和 Windows CI 共用 `bun run check`。依次运行 TypeScript、Vitest、V8 覆盖率、Rust fmt、Clippy `-D warnings` 和 Rust 测试。任一步失败即退出。CI 使用 Node.js 24 执行 Vitest，Rust 测试使用 `--test-threads=1`，避免 Windows 原生进程和窗口测试并发争用。[门禁脚本](../../scripts/check.ps1) · [CI 工作流](../../.github/workflows/ci.yml)
 
-运行单个文件：
+v1.1.0 发布验证记录含 626 项前端测试、1,110 项 Rust 单元测试和 8 项集成测试通过。严格 Clippy 阶段报告六处既有警告，完整门禁失败。[v1.1.0 验证结果](../../docs/releases/v1.1.0.md#验证结果)
 
-```bash
+## 前端测试
+
+运行全部测试用 `bun run test`，带覆盖率用 `bun run test:coverage`。V8 覆盖率检查 `src/**/*.{ts,tsx}`，排除 `src/blackmark-demo.tsx` 和 Vitest 默认排除项。全局阈值为 lines 25.49%、statements 25.67%、functions 22.31%、branches 25.76%。`autosave-queue.ts`、`tauri-listener.ts`、`recognition-card-reducer.ts` 的 lines 阈值均为 90%。[依赖与脚本](../../package.json) · [覆盖率配置](../../vite.config.ts)
+
+```powershell
 bunx vitest run src/components/app/morse-utils.test.ts
 ```
 
-### 测试覆盖
+### 前端测试文件
 
-| 测试文件 | 范围 |
-|----------|------|
-| `src/components/app/morse-utils.test.ts` | Morse 序列化、格式化、热键解析 |
-| `src/components/app/timer-utils.test.ts` | 计时器 settings 转换、进度计算、倒计时格式化 |
-| `src/components/app/counter-utils.test.ts` | 计数器 settings 转换 |
-| `src/components/app/favorites-utils.test.ts` | 收藏 ID 读写、卡片过滤 |
-| `src/components/app/rapidfire-types.test.ts` | 连发器类型常量 |
-| `src/components/app/recognition-utils.test.ts` | 音频颜色转换、探针表单解析 |
-| `src/components/app/strategy-utils.test.ts` | 攻略站点常量、刷新档位 |
-| `src/components/app/theme-utils.test.ts` | 主题 token 合并、应用、导入、hex 规范化 |
-| `src/components/app/profile-utils.test.ts` | 配置时间戳格式、名称验证、快照助手 |
-| `src/components/app/about-deps.test.ts` | 依赖列表基础 |
-| `src/hooks/use-autosave.test.ts` | Autosave 防抖逻辑 |
-| `src/hooks/use-bootstrap-form-logic.test.ts` | Bootstrap/form 双状态脏检测 |
-| `src/hooks/use-hotkey-recorder.test.ts` | 热键录制交互逻辑 |
-| `src/lib/logging.test.ts` | TraceId 生成、setTraceId/clearTraceId、日志序列化 |
+`c0a76ac` 中 `src/` 有 45 个 `*.test.*` 文件。检索命令与统计口径见 [代码库统计](../by-the-numbers.md)。
 
-### 模式
+| 范围 | 测试文件 |
+|------|----------|
+| 关于页、工具导航、共享工具页 | [about-deps](../../src/components/app/about-deps.test.ts)、[about-update](../../src/components/app/about-update.test.ts)、[active-tool](../../src/components/app/active-tool.test.ts)、[app-ui](../../src/components/app/app-ui.test.ts)、[tool-nav](../../src/components/app/tool-nav.test.ts) |
+| 计时、计数、连发、收藏 | [counter-utils](../../src/components/app/counter-utils.test.ts)、[favorites-utils](../../src/components/app/favorites-utils.test.ts)、[rapidfire-page](../../src/components/app/rapidfire-page.test.ts)、[rapidfire-types](../../src/components/app/rapidfire-types.test.ts)、[timer-ipc-chain](../../src/components/app/timer-ipc-chain.test.ts)、[timer-utils](../../src/components/app/timer-utils.test.ts)、[tool-lifecycle](../../src/components/app/tool-lifecycle.test.ts) |
+| 密码识别和实用小工具 | [fingerprint-utils](../../src/components/app/fingerprint-utils.test.ts)、[morse-utils](../../src/components/app/morse-utils.test.ts)、[practical-tools-types](../../src/components/app/practical-tools-types.test.ts) |
+| 识别触发 | [recognition-card-editor](../../src/components/app/recognition-card-editor.test.ts)、[recognition-card-reducer](../../src/components/app/recognition-card-reducer.test.ts)、[recognition-page](../../src/components/app/recognition-page.test.ts)、[recognition-utils](../../src/components/app/recognition-utils.test.ts) |
+| 特勤处 | [Moligod scraper](../../src/components/app/special-ops-moligod-scraper.test.ts)、[操作提示窗](../../src/components/app/special-ops-operation-overlay.test.ts)、[工具页](../../src/components/app/special-ops-page.test.tsx)、[利润筛选](../../src/components/app/special-ops-profit-filter.test.tsx)、[利润工具](../../src/components/app/special-ops-profit-utils.test.ts)、[类型](../../src/components/app/special-ops-types.test.ts)、[工具函数](../../src/components/app/special-ops-utils.test.ts) |
+| 配置方案、攻略和主题 | [profile-switcher](../../src/components/app/profile-switcher.test.ts)、[profile-utils](../../src/components/app/profile-utils.test.ts)、[strategy-page](../../src/components/app/strategy-page.test.tsx)、[strategy-utils](../../src/components/app/strategy-utils.test.ts)、[theme-utils](../../src/components/app/theme-utils.test.ts) |
+| 基础组件 | [main-next-themes](../../src/components/ui/main-next-themes.test.ts)、[position-move-queue](../../src/components/ui/position-move-queue.test.ts)、[sonner-theme](../../src/components/ui/sonner-theme.test.ts) |
+| Hooks | [autosave-queue](../../src/hooks/autosave-queue.test.ts)、[use-autosave](../../src/hooks/use-autosave.test.ts)、[use-bootstrap-form-logic](../../src/hooks/use-bootstrap-form-logic.test.ts)、[use-bootstrap-form](../../src/hooks/use-bootstrap-form.test.tsx)、[use-hotkey-recorder](../../src/hooks/use-hotkey-recorder.test.ts)、[use-profile](../../src/hooks/use-profile.test.ts) |
+| 日志、窗口和 Tauri 契约 | [logging](../../src/lib/logging.test.ts)、[overlay-windows](../../src/lib/overlay-windows.test.ts)、[quality-gate-config](../../src/lib/quality-gate-config.test.ts)、[security-config](../../src/lib/security-config.test.ts)、[tauri-listener](../../src/lib/tauri-listener.test.ts) |
 
-前端测试聚焦 `*-utils.ts` 中的纯逻辑函数和 hook 行为。不直接测试 Tauri command 调用；测试环境中 `useNativeShell()` 返回 false，测试断言 `invoke` 未被调用或 hook 优雅降级。
+## Rust 测试
 
-## Rust 测试（cargo test）
+`src-tauri/src/` 含各模块内联单元测试。`src-tauri/tests/` 有两个集成测试文件。
 
-Rust 测试是各模块内的内联 `#[cfg(test)] mod tests` 块。运行：
+| 文件 | 范围 |
+|------|------|
+| [special_ops_async_command_contract.rs](../../src-tauri/tests/special_ops_async_command_contract.rs) | 特勤处命令的 async 和注册契约、走查热键顺序、窗口时序 |
+| [windows_manifest_contract.rs](../../src-tauri/tests/windows_manifest_contract.rs) | 校验主程序和测试程序的 Windows 清单及嵌入权限 |
 
-```bash
+```powershell
 cargo check --manifest-path src-tauri/Cargo.toml
-cargo test --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1
+# 按测试名过滤
+cargo test --manifest-path src-tauri/Cargo.toml decodes_single_digit_patterns -- --test-threads=1
 ```
 
-运行单个测试：
-
-```bash
-cargo test --manifest-path src-tauri/Cargo.toml <test_name>
-```
-
-## 统一质量门禁
-
-Windows 本地与 GitHub Actions 共用 `bun run check`。脚本按依赖顺序执行 TypeScript、Vitest、coverage、Rust fmt、Clippy `-D warnings`、Rust tests，任一步失败立即退出。Rust tests 通过 `--test-threads=1` 串行执行，因为 Windows 原生进程/窗口测试共享系统句柄，避免测试间竞态导致测试进程崩溃。`recognition/player.rs` 中直接创建 `rodio::OutputStream` 的音频设备测试标记为 ignored，仅在具备本地 Windows 音频设备时手动运行。CI 定义位于 `.github/workflows/ci.yml`。
-
-### 测试覆盖
-
-- `hotkey_types.rs` / `hotkeys.rs`：热键解析、冲突检测（Strict vs AllowHold）、hold 匹配、组合修饰键、计时器+连发器同键共触
-- `morse/decoder.rs`：数字 0-9 摩斯解码、未知模式报错
-- `morse/recognition.rs`：DPI/多显示器区域坐标转换
-- `morse/mod.rs`：历史记录上限
-- `morse/types.rs`：Settings 默认值
-- `timer/types.rs` / `settings.rs`：计时器默认值、settings 读写往返
-- `timer/mod.rs`：透明窗口尺寸计算、settings 验证
-- `recognition/types.rs`：识别触发卡片反序列化默认值、旧字段迁移、识色探针往返
-- `theme/apply.rs`：`merge_theme_tokens`（覆盖、追加、顺序、去重）、`find_theme`
-- `theme/builtins.rs`：3 套 daisyUI 内置主题、唯一 ID、token key 一致性
-- `theme/mod.rs`：`build_bootstrap`、`theme_import`（合法/非法 key 拒绝）、导出
-- `profile/types.rs` / `settings.rs` / `mod.rs`：快照空、默认值、camelCase、往返、profile_id 唯一性
-- `logging/format.rs` / `writer.rs` / `mod.rs`：格式字段顺序、轮转、清理（tempdir）、级别过滤、session_id、TraceContext
-- `sync_tool.rs`：`normalize_sync_settings`（默认条目插入、孤儿分组重分配、重复 ID 拒绝）、`apply_position_event`（移动/提交/取消）、`ToolLifecycleRegistry`
+`recognition/player.rs` 中需要本地 Windows 音频设备的测试标记为 `#[ignore]`，可以在具备设备的环境中用 `--include-ignored` 运行指定测试。[音频测试](../../src-tauri/src/recognition/player.rs)
 
 ## 添加测试
 
-- 新增纯逻辑函数应有对应 `*.test.ts` 文件
-- 新增 Rust 类型应有 serde 往返测试和默认值测试
-- 热键冲突规则由 `hotkeys.rs` 中的测试守护；修改冲突策略时更新这些测试
+- 为新增纯逻辑或回归场景补相关 `*.test.ts` / `*.test.tsx` 用例。
+- 修改序列化结构时验证旧设置读取、默认值和 serde 往返。
+- 更改热键冲突规则时更新 Rust 热键测试。[热键测试](../../src-tauri/src/hotkeys.rs)
+
+## Markdown 与 Mermaid
+
+在仓库根目录运行 Wiki 校验。Bun 从当前项目加载 `linkedom`，从临时目录加载 Mermaid 解析器和 `jsdom`。
+
+```powershell
+bun install --frozen-lockfile
+$mermaidDir = Join-Path $env:TEMP 'delta-wiki-mermaid-11.12.1'
+if (-not (Test-Path -LiteralPath $mermaidDir)) {
+    New-Item -ItemType Directory -Path $mermaidDir | Out-Null
+}
+bun add --cwd $mermaidDir --exact mermaid@11.12.1 jsdom@26.1.0
+bun scripts/wiki-docs.mjs check $mermaidDir
+```
+
+校验覆盖 Git 已跟踪和未忽略的 Markdown，排除 `docs/superpowers/`。脚本检查相对目标、页内锚点、源码行号、本机绝对路径、Wiki 元数据与 Mermaid。遇到 Git shim 未返回输出时，将 `DELTA_WIKI_GIT` 指向真实 `git.exe`，然后重跑。[Wiki 脚本](../../scripts/wiki-docs.mjs)

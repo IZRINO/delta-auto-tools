@@ -48,7 +48,7 @@ graph TD
 
 前端 `src/lib/logging.ts` 提供 `initLogging()`、`logFrontend()`、`invokeLogged()`、`generateTraceId()`、`setTraceId()`/`clearTraceId()` 和便捷 `log` 对象。`src/main.tsx` 启动时调用 `initLogging()`。生产环境下 `console.log/warn/error` 被劫持，同时通过 `log_write_frontend` 写入日志文件。
 
-`invokeLogged()` 是前端统一 Tauri command 包装器。生产代码通过 `invokeLogged as invoke` 调用后端；`*_get_*` / `*_read_*` 归类为 `debug` 读取日志，其余 command 归类为 `info` 用户操作日志，失败统一写 `error` 并继续透传原错误。日志 payload 会截断深层/长文本，并屏蔽 `token`、`ticket`、`cookie`、`secret`、`password`、`authorization` 等敏感字段。
+`invokeLogged()` 包装 Tauri command。它按查询和操作分别记录 `debug` / `info`，失败写 `error` 并透传。`log: false` 可用于位置移动等高频调用。参数日志会限制深度、截断长文本并屏蔽敏感字段。参见 [前端日志](../../src/lib/logging.ts) 和 [位置更新](./overlay-windows.md#位置窗口)。
 
 前端日志 native shell 检测同时兼容 Tauri v2 的 `__TAURI_INTERNALS__` 和旧 fallback `__TAURI__`，避免 shell 检测与业务页面检测不一致导致 command 日志丢失。
 
@@ -58,7 +58,7 @@ graph TD
 
 ### 文件位置
 
-日志首先写入 `{install_dir}/logs/`，回退到 `%LocalAppData%\org.izrino.delta-auto-tools\logs\`。文件命名为 `delta-{yyyyMMdd}.log`。
+日志默认位于应用可执行文件同级 `logs/`，依次回退到 Tauri `app_local_data_dir` 的 `logs/` 和当前工作目录下 `logs/`。文件命名为 `delta-{yyyyMMdd}.log`。参见 [目录解析](../../src-tauri/src/logging/writer.rs#L208)。
 
 ## 命令
 
@@ -74,7 +74,7 @@ graph TD
 - 每个 Rust 模块可使用 `log_*!` 宏
 - 通用配置读写在 `src-tauri/src/settings.rs` 记录默认配置、读取失败、解析失败和写入失败
 - 热键、全局开关、Morse、Rapidfire、Recognition 音频/watcher 已接入关键错误和用户操作日志
-- 前端所有生产 Tauri command 调用经 `invokeLogged()` 记录开始、完成和失败
+- 通过 `invokeLogged()` 且启用日志的调用记录开始、完成和失败。
 - `src/main.tsx` 初始化前端日志并在生产环境劫持 console
 - Rust `TraceContext` 供后端调用链显式设置；前端 command 链路主要通过 `invokeLogged()` 的 traceId 记录
 - 应用关闭时调用 `logging::shutdown()` 刷新 BufWriter

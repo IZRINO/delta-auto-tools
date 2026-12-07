@@ -1,5 +1,8 @@
 # 三角洲行动工具上下文
 
+> [!WARNING]
+> 本页为历史归档。账号管理、游戏数据、工具箱、`delta_` API 与六种鉴权流程已在 `v0.15.0` 移除。现行模块与术语见 [功能索引](droid-wiki/features/index.md)、[术语表](droid-wiki/overview/glossary.md)及[特勤处使用教程](docs/特勤处使用教程.md)。可用 `git ls-tree -r v0.14.9 -- src-tauri/src/delta` 查看归档版本源码。
+
 三角洲行动工具是面向《三角洲行动》玩家的桌面辅助工具集合，包含多个可独立使用的工具能力。
 
 ## Language

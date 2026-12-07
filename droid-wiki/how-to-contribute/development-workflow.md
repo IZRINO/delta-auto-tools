@@ -2,40 +2,25 @@
 
 ## 分支与编码循环
 
-1. `git checkout master; git pull` 从最新代码开始
-2. 创建 feature 分支：`git checkout -b <topic>`
-3. 编码改动，遵循 [模式与约定](patterns-and-conventions.md)
-4. 本地测试：
-   - `bun run test` 前端 Vitest 测试
-   - `cargo check --manifest-path src-tauri/Cargo.toml` Rust 编译检查
-   - `cargo test --manifest-path src-tauri/Cargo.toml` Rust 单元测试
-5. UI 开发用 `bun run dev` 获取浏览器预览（原生命令禁用）。完整集成测试需在管理员 PowerShell 中运行 `bun run tauri dev`；Windows 桌面版启动时显示一次 UAC。
+1. 从 `master` 开发分支开始。
+2. 按模式与约定调整实现和测试。[模式与约定](patterns-and-conventions.md)
+3. 使用 `bun install --frozen-lockfile` 安装依赖。针对改动运行对应测试，合并前执行 `bun run check`。[测试](testing.md)
+4. UI 可用 `bun run dev` 预览。涉及热键、IPC、窗口和截图时，在管理员 PowerShell 运行 `bun run tauri dev` 验证桌面链路。[开发配置](../../src-tauri/tauri.conf.json) · [Windows 清单](../../src-tauri/windows/app.manifest)
 
 ## Tauri command 检查清单
 
-新增或修改 Tauri command 时，三处都要更新：
-
-1. 在模块中定义 `#[tauri::command]` 函数
-2. 在 `src-tauri/src/lib.rs` 的 `generate_handler![]` 中注册（按模块注释分组）
-3. 在 `src-tauri/capabilities/default.json` 中添加权限
-
-遗漏任何一处都会导致前端 `invoke()` 运行时失败。
+- 自定义 command 由 `#[tauri::command]` 和 `generate_handler![]` 注册。应用级 ACL 迁移应一次覆盖全部现有命令。给单个 command 建局部权限会让其他未列入 allow 的命令被拒绝。[命令注册](../../src-tauri/src/lib.rs) · [权限回归测试](../../src/lib/security-config.test.ts)
+- 新增 Tauri core/plugin 前端 API 时，在实际调用窗口的 capability 中添加精确 `allow-*`。现有远程 WebView 的权限清单为空。[Capabilities](../reference/configuration.md#capabilities)
 
 ## Settings 变更
 
-修改工具 settings 结构时：
-
-1. 添加字段时使用 `#[serde(default = "fn")]` 保证向后兼容反序列化
-2. 结构体使用 `#[serde(rename_all = "camelCase")]`（所有面向前端的结构体必须）
-3. 更新对应 `*-types.ts` 中的前端类型
-4. 更新 `*-utils.ts` 中的 `settingsToForm()` / `parseSettingsForm()` 转换
-5. 如字段需要触发热键重注册或 watcher 重启，在模块的 `save_settings` 中处理
+新增 settings 字段时，确认旧 JSON 缺失该字段时的默认值。IPC 字段采用 camelCase，前端类型和存在的表单转换随之更新。涉及热键或 watcher 的字段由对应 save/reload 路径重建运行态。Profile 快照内工具的持久化命令携带 `settingsRevision`。[模式与约定](patterns-and-conventions.md#bootstrapform-双状态)
 
 ## Commit 约定
 
-- Commit message 使用中文（遵循 AGENTS.md）
-- 版本发布时 subject 为 `发布 v<version>`，正文必须包含 `变更：` 段，列出实际变更项。完整发布流程见 [部署与发布](../deployment.md)。
+- 提交说明使用中文。[仓库约定](../../AGENTS.md)
+- 发布提交标题为 `发布 v<version>`，正文的 `变更：` 段列实际变化。[部署与发布](../deployment.md)
 
 ## 版本号同步
 
-更新版本号时必须同步修改三个文件：`package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`。如 `Cargo.lock` 中本包版本随解析更新，也应一并提交。
+同步 `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`，并检查 `src-tauri/Cargo.lock` 中本包版本是否变化。[版本编号](../deployment.md#版本编号)

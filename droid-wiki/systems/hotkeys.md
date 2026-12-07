@@ -1,10 +1,10 @@
 # 热键系统
 
-`src-tauri/src/hotkeys.rs` 和 `src-tauri/src/hotkey_types.rs` 中的热键系统提供单一共享全局键盘钩子，所有工具向其注册。它使用 `willhook` crate 在 Windows 上安装 `WH_KEYBOARD_LL` 钩子，按绑定匹配将按键事件分发到已注册的 scope。
+热键管理器通过 `willhook` 监听 Windows 键盘事件，并按 scope 分发。息屏关闭键使用 Win32 `RegisterHotKey`。实用小工具的鼠标开火键使用独立鼠标监听。参见 [热键管理器](../../src-tauri/src/hotkeys.rs)、[息屏](../features/privacy-screen.md) 和 [实用小工具](../features/practical-tools.md)。
 
 ## 用途
 
-- 统一管理所有工具的全局热键，避免每个工具各自安装键盘钩子
+- 统一管理注册到 `HotkeyManager` 的全局键盘热键
 - 支持 scope 注册与冲突检测，防止不同工具的热键互相干扰
 - 支持普通热键（按下触发）和 hold 热键（按下/松开双向回调，供连发器与识别持续触发使用）
 
@@ -68,6 +68,7 @@ graph TD
 | Morse/Fingerprint/Timer/Counter/Recognition 普通（AllowHold） | Rapidfire/Recognition hold（AllowHold），同键 | 是 |
 | Morse/Fingerprint/Timer/Counter/Recognition 普通（AllowHold） | 其他 AllowHold 普通，同键 | 是 |
 | Rapidfire hold（AllowHold） | Morse/Fingerprint/Timer/Counter 普通（AllowHold），同键 | 是 |
+| 实用小工具 hold（AllowHold） | 其他 AllowHold，同键 | 是 |
 | Recognition 普通与 hold（同 scope） | 同键 | 是 |
 | AllowHold 任意 | Strict（特勤处紧急停止/下一账号），同键 | 否 |
 | Strict | 任何其他 scope，同键 | 否 |
@@ -90,6 +91,8 @@ hold 匹配器按当前按下的主键集合 + 修饰键集合重算活跃绑定
 - [计时器](../features/timer.md) 和 [计数器](../features/counter.md) 使用 scope `"timer"`/`"counter"`，策略 `AllowHold`
 - [连发器](../features/rapidfire.md) 使用 hold scope `"rapidfire"`，策略 `AllowHold`
 - [识别触发](../features/recognition.md) 使用混合 scope `"recognition"`，策略 `AllowHold`
+- [实用小工具](../features/practical-tools.md) 使用 hold scope `"practical_tools"`，策略 `AllowHold`
+- [特勤处](../features/special-ops.md) 紧急停止与下一账号热键使用 `Strict`
 - [全局总开关](global-state.md)：监听线程每个事件都检查 `GlobalState::enabled()`
 - [按键抑制器](key-suppressor.md)：共享原子 VK bitset 过滤重复事件，生命周期由 `HotkeyManager` 统一持有
 

@@ -4,7 +4,7 @@
 
 ## 用途
 
-解决物理按键自动重复问题。当用户物理按住触发键且启用 `ignore_trigger_key` 时，Windows 会每约 30ms 产生自动重复 KEYDOWN。仅通过 enigo 合成 Release 无法解决，因为物理按住时系统持续产生事件。按键抑制器在事件到达前台应用前将其吞噬（return 1），同时通过 crossbeam channel 将事件转发给热键监听线程，使热键回调仍能正常触发。
+启用 `ignore_trigger_key` 后，按键抑制器拦截绑定 VK 的物理键盘事件，并用 crossbeam channel 转发给热键监听线程。合成输入及未命中的事件继续传给 `CallNextHookEx`。参见 [钩子实现](../../src-tauri/src/key_suppressor.rs)。
 
 ## 工作原理
 
@@ -13,7 +13,7 @@ graph TD
     PhysKey["物理按键事件"] --> LLHook["WH_KEYBOARD_LL 钩子<br/>(key-suppressor 线程)"]
     LLHook -->|VK 在 4×AtomicU64 bitset 中？| Check{"是"}
     Check -->|是| Swallow["return 1 吞噬事件<br/>不传递给前台应用"]
-    Check -->|否| Pass["return 0 放行"]
+    Check -->|否| Pass["CallNextHookEx"]
     Swallow --> Forward["通过 try_send 非阻塞转发<br/>SuppressedKeyboardEvent"]
     Forward --> HotkeyListener["shared-hotkey-listener 线程<br/>处理热键回调"]
 ```

@@ -1,13 +1,13 @@
 # 关于与更新
 
-关于模块（`src-tauri/src/about/`）展示应用版本、许可证和依赖致谢，并承载集成的 Tauri 自动更新器流程。通过 3 个命令和 1 个进度事件暴露给前端，由 `SettingsDialog` 中的 `AboutPanel` 渲染。
+设置中的关于页显示构建版本、许可证、依赖致谢和更新状态，也可配置日志级别。桌面端通过三个命令和 `about://update-progress` 事件连接更新器。参见 [关于页实现](../../src/components/app/about-page.tsx) 和 [更新命令](../../src-tauri/src/about/mod.rs)。
 
 ## 用途
 
 - 提供单一 bootstrap payload（`AboutBootstrap`），携带版本、标识符、许可证文本、仓库 URL 和硬编码依赖致谢列表
 - 从 Rust 驱动官方 `tauri-plugin-updater` 的检查 -> 下载 -> 安装管线，通过 `about://update-progress` 流式推送进度
-- 实现 SemVer 全序比较（`should_offer_update`），使 beta 版本可正确升级到同数值正式版，但正式版不降级到 beta
-- 更新器未配置（缺少 pubkey）或无法获取 release JSON 时，优雅降级为「打开 GitHub Release 页面」
+- 比较主、次、补丁版本及预发布标识。同一版本的正式版优先于 beta。
+- 桌面端提供「打开 GitHub Release」，检查或安装失败时可从发布页手动安装。
 
 ## 目录结构
 
@@ -19,6 +19,7 @@ src-tauri/src/about/
 src/components/app/
 ├── about-page.tsx     # AboutPanel（版本/更新/日志级别/许可证/致谢）
 ├── about-types.ts     # TS 类型
+├── about-update.ts    # 测试版提示与无更新文案
 ├── about-deps.ts      # DEPENDENCIES 常量（前端回退，镜像 Rust 列表）
 └── settings-page.tsx  # SettingsDialog：主题/配置/关于 Tab
 ```
@@ -30,18 +31,18 @@ src/components/app/
 | `AboutBootstrap` | `src-tauri/src/about/mod.rs` | 一次性 payload：name、version、identifier、license、dependencies 等 |
 | `UpdateInfo` | `src-tauri/src/about/mod.rs` | `about_check_for_update` 的结果：`{ available, version?, notes?, pubDate? }` |
 | `UpdateProgress` | `src-tauri/src/about/mod.rs` | 标签枚举（`#[serde(tag = "phase")]`），通过事件流式推送。阶段：checking、notAvailable、available、downloading、downloaded、installing、installed、error |
-| `should_offer_update` | `src-tauri/src/about/mod.rs` | 纯 SemVer 比较：`version_rank(remote) > version_rank(current)` |
+| `should_offer_update` | `src-tauri/src/about/mod.rs` | 比较 `version_rank(remote) > version_rank(current)` |
 | `version_rank` | `src-tauri/src/about/mod.rs` | `(major, minor, patch, is_stable, pre_release_str)`，正式版高于同数值 beta |
 
 ## 工作原理
 
 ### 更新检查
 
-`about_check_for_update` 使用 `tauri_plugin_updater::UpdaterExt` 查询配置的 GitHub Releases 端点。它不盲信更新器自身的可用性判断，而是用 `should_offer_update(current, remote)` 在 Rust 侧强制 SemVer 排序。
+`about_check_for_update` 使用 `tauri_plugin_updater::UpdaterExt` 查询 GitHub Releases 配置端点。获取更新后，Rust 用 `should_offer_update(current, remote)` 再检查版本顺序。参见 [更新检查实现](../../src-tauri/src/about/mod.rs#L228)。
 
 ### SemVer 比较
 
-`version_rank` 将版本拆分为数值元组 `(major, minor, patch)` 加 `is_stable` 布尔值和 pre-release 字符串：
+`version_rank` 依次按 `(major, minor, patch)`、是否正式版、预发布后缀比较。同一数值版本的多个预发布后缀按原始字符串字典序排列。参见 [比较函数](../../src-tauri/src/about/mod.rs#L207)。
 
 - `0.17.0-beta.5` -> `(0, 17, 0, false, "beta.5")`
 - `0.17.0` -> `(0, 17, 0, true, "")`
@@ -61,7 +62,7 @@ src/components/app/
 
 ### Beta 与正式版端点
 
-Beta 版本不建立独立更新通道，查询与正式版相同的 stable 端点（`/releases/latest/download/latest.json`）。因 GitHub `/releases/latest` 仅解析非 prerelease Release，测试版之间不会互推。关于页在当前版本含 `-` 时展示手装说明；检查更新无更高正式版时文案为「暂无正式版可升」，不写「已是最新」。正式版发布后 `should_offer_update` 返回 true 并下载签名安装包。
+测试版和正式版使用同一正式版端点 `/releases/latest/download/latest.json`。Beta 构建配置关闭更新器产物生成。关于页会在测试版显示手动安装说明，当前无更高正式版时显示「暂无正式版可升」。参见 [基础配置](../../src-tauri/tauri.conf.json)、[Beta 配置](../../src-tauri/tauri.beta.conf.json) 和 [更新文案](../../src/components/app/about-update.ts)。
 
 ### 错误分类
 
@@ -72,7 +73,7 @@ Beta 版本不建立独立更新通道，查询与正式版相同的 stable 端�
 ## 集成点
 
 - `src-tauri/src/lib.rs`：3 个命令注册到 `generate_handler![]`
-- `src-tauri/tauri.conf.json`：`plugins.updater` 配置 GitHub 端点、`installMode: "passive"`、`pubkey`。pubkey 为空时前端降级为「打开 GitHub Release 页面」
+- `src-tauri/tauri.conf.json` 的 `plugins.updater` 配置 GitHub 端点、`installMode: "passive"` 与 `pubkey`。
 - `src/lib/tauri-events.ts`：`ABOUT_EVENTS.updateProgress` 集中事件名
 - [日志系统](../systems/logging.md)：`AboutPanel` 还渲染日志级别单选组，调用 `log_get_level` / `log_set_level`
 
@@ -81,7 +82,13 @@ Beta 版本不建立独立更新通道，查询与正式版相同的 stable 端�
 - 新增依赖致谢：同时添加到 `built_in_dependencies()` 和 `about-deps.ts` 的 `DEPENDENCIES`，保持同步
 - 修改更新端点/pubkey：编辑 `tauri.conf.json` 的 `plugins.updater`，通过 `scripts/setup-update-key.ps1` 重新生成密钥
 - 新增 `UpdateProgress` 阶段：扩展枚举和前端 `UpdateProgress` 类型，在 `AboutPanel` 的状态切换中处理
-- 修改 SemVer 规则：编辑 `should_offer_update` / `version_rank`，更新测试
+- 版本比较由 `should_offer_update` 与 `version_rank` 实现，回归测试位于同一 Rust 模块。
+
+## 版本与验证资料
+
+本版为 `1.1.0`。源码基线含 45 个前端测试文件。其中 `about-update.test.ts` 验证更新提示，`about-deps.test.ts` 检查致谢条目的字段和名称重复。版本构建记录、统计口径和门禁命令见 [1.1.0 发布说明](../../docs/releases/v1.1.0.md)、[项目规模](../by-the-numbers.md) 和 [测试](../how-to-contribute/testing.md)。
+
+相关文件为 [更新提示测试](../../src/components/app/about-update.test.ts) 和 [依赖致谢测试](../../src/components/app/about-deps.test.ts)。
 
 ## 关键源文件
 

@@ -4,7 +4,11 @@
 
 摩斯密码识别模块用于自动破解《三角洲行动》游戏内的摩斯密码谜题。用户通过热键触发识别流程，模块会截取屏幕上预设的 3 个区域，对每个区域进行二值化与连通域分析，识别其中的摩斯码（点 `.` 与划 `-`），再匹配到数字 0-9，最后将识别结果自动输入到游戏，并可选地执行一组自动点击与按键动作。
 
-该模块基于 [工具基座](../systems/tool-base.md) 泛型基座实现（`MorseLogic` 实现 `ToolLogic` trait），使用 `ConflictPolicy::AllowHold` 热键冲突策略，可与指纹、计时器、计数器普通 scope 及连发器/识别触发 hold scope 共享热键，按下后全部触发，详见 [热键系统](../systems/hotkeys.md)。区域选择通过同窗口透明 overlay 完成，详见 [透明叠加窗](../systems/overlay-windows.md)。
+该模块使用 `ToolState<T>` 和 `AllowHold` 热键冲突策略。区域选择打开独立的 `morse-overlay` 窗口，前端进入 `?mode=overlay`。参见 [工具基座](../systems/tool-base.md)、[热键系统](../systems/hotkeys.md) 和 [窗口创建](../../src-tauri/src/morse/overlay.rs)。
+
+## 启用与关闭
+
+`v1.1.0` 加入独立 `enabled` 开关。新设置和缺少该字段的旧配置默认启用。关闭时禁用识别入口并清除 `morse` 热键绑定。录制结束与 Profile 切换都遵循工具开关。识别返回后，后端在自动输入、点击链开始前重新读取开关。参见 [默认值](../../src-tauri/src/morse/types.rs)、[开关与动作流程](../../src-tauri/src/morse/mod.rs)、[Profile 应用](../../src-tauri/src/profile/apply.rs)。
 
 ## 目录结构
 
@@ -149,6 +153,8 @@ sequenceDiagram
 - **自动点击**：识别成功且 `auto_click_enabled` 开启时，`input::click_regions` 依次点击配置的点击区域（最多 7 个），每个区域使用独立 `delay_ms`，点击中心点 `(x + width/2, y + height/2)`。
 - **点击完成后按键**：自动点击全部成功后，若配置了 `after_click_hotkey`，`input::press_hotkey_once` 按一次该热键（支持修饰键组合）。
 
+手动校验传入 `autoType: false`，只关闭自动输入。已启用并配置点击链时，识别成功仍可能触发额外点击。参见 [前端校验入口](../../src/components/app/morse-page.tsx#L275) 和 [后端执行条件](../../src-tauri/src/morse/mod.rs#L203)。
+
 ## 集成点
 
 ### 工具基座
@@ -174,7 +180,7 @@ sequenceDiagram
 
 ### 前端模式分支
 
-`?mode=overlay` 查询参数进入区域选择 overlay 模式（`RegionSelectionOverlay` 组件），不可用路由替代。主窗口与 overlay 共用 `morse-page.tsx`，通过 `overlayMode` prop 区分。
+`?mode=overlay` 由 `App.tsx` 分派至 `MorseOverlay`，主窗口单独渲染 `MorsePage`。参见 [入口分派](../../src/App.tsx) 和 [MorseOverlay](../../src/components/app/morse-overlay.tsx)。
 
 ## 修改入口
 
@@ -183,7 +189,7 @@ sequenceDiagram
 | 调整识别算法（阈值、轮廓数、点划判定） | `recognition.rs` 的常量 `DASH_RATIO_THRESHOLD` / `MIN_CONTOUR_AREA` / `TARGET_SYMBOL_COUNT` / `MAX_COMPONENTS_TO_KEEP` 与 `detect_morse` / `select_components` / `components_to_morse` |
 | 扩展摩斯码映射（如支持字母） | `decoder.rs` 的 `MORSE_DIGIT_MAP` 与 `decode` |
 | 新增/修改设置字段 | `types.rs` 的 `MorseSettings` + `normalize_settings`（`mod.rs`）+ 前端 `morse-types.ts` 的 `MorseSettings` / `MorseSettingsForm` + `morse-utils.ts` 的 `settingsToForm` / `parseSettingsForm` |
-| 新增 Tauri command | `mod.rs` 定义 `#[tauri::command]` + 注册到 `src-tauri/src/lib.rs` 的 `generate_handler![]` + `src-tauri/capabilities/default.json` |
+| 新增 Tauri command | `mod.rs` 定义 `#[tauri::command]`，在 [Rust 入口](../../src-tauri/src/lib.rs) 的 `generate_handler![]` 注册 |
 | 新增事件 | `events.rs` 定义常量 + 前端 `src/lib/tauri-events.ts` 的 `MORSE_EVENTS` |
 | 调整区域选择流程 | `overlay.rs` 的 `PendingSelection` / `begin_region_selection` / `prepare_selection` / `commit_selection` |
 | 调整自动输入/点击行为 | `input.rs` 的 `type_result` / `click_regions` / `press_hotkey_once` |
@@ -209,7 +215,6 @@ sequenceDiagram
 | `morse://selection-progress` | 区域选择每步提交后 | `RegionSelectionProgress` |
 | `morse://hotkey-error` | 热键触发识别失败 | `String`（错误信息） |
 
-> Morse 命令返回 `Result<T, String>`（中文错误字符串），与其他工具的 `Result<T, AppError>` 不同。
 ## 当前行为补充
 
 - 点击区域选择必须显式传 `target: "click"`；不能再依赖 slot 数值推断目标类型，因为点击区低序号会与采样区 slot 冲突。

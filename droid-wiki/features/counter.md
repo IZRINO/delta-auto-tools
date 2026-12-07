@@ -12,7 +12,7 @@
 - **起始值**：每个计数器可配置 `startValue`，重置时回到该值。
 - **运行态持久化**：计数器实际累加到的值独立保存到 `counter_state.json`；50ms latest-wins writer 合并高频写入，应用关闭时强制落盘最终快照。
 - **热键递增**：每个计数器绑定独立热键，按下即递增 1。
-- **手动调整**：`counter_adjust` 支持任意正负 delta（下限为 0）。
+- `counter_adjust` 允许调整已启用计数器。后端接受 `i32` 增减量，结果下限为 `0`。参见 [调整命令](../../src-tauri/src/counter/mod.rs#L858)。
 - **重置**：`counter_reset` 将指定计数器回到 `startValue`。
 - **位置校准**：每个分组可通过独立的位置设置窗口拖拽定位透明显示窗。
 
@@ -123,7 +123,7 @@ flowchart TD
 - `counter_position_commit` / `counter_position_cancel` / `counter_position_moved` 调用 `apply_position_event<CounterRect, CounterSelectionKind>` 统一处理状态转移。
 - `CounterRect` 实现 `SyncRect` trait，`CounterSelectionKind` 实现 `PositionKinds` trait。
 
-这与计时器不同（计时器自行实现位置状态机）。详见 [同步工具基座](../systems/sync-tool.md)。
+计时器和计数器均使用该状态机。参见 [同步工具基座](../systems/sync-tool.md)。
 
 ### 全局开关行为（Issue #64）
 
@@ -144,7 +144,7 @@ flowchart TD
 | [工具基座](../systems/tool-base.md) | `CounterLogic` 实现 `ToolLogic` trait，复用 `ToolState<T>` / `ToolStateInner<T>` / `get_bootstrap` 泛型基座 |
 | [同步工具基座](../systems/sync-tool.md) | `CounterLogic` 实现 `SyncToolLogic` + `RunsSync`，复用 `normalize_sync_settings`、`restart_sync_hotkeys`、`apply_position_event`；`CounterSettings` 实现 `SyncSettings`，`CounterItem`/`CounterGroup` 实现 `SyncItem`/`SyncGroup`，`CounterRect` 实现 `SyncRect`，`CounterSelectionKind` 实现 `PositionKinds` |
 | [热键系统](../systems/hotkeys.md) | scope 名 `"counter"`，冲突策略 `AllowHold`；仅使用普通 scope（无 hold） |
-| [透明叠加窗](../systems/overlay-windows.md) | 每个分组一个透明显示窗 + 位置校准窗，均无边框/透明/置顶/点击穿透 |
+| [透明叠加窗](../systems/overlay-windows.md) | 显示窗点击穿透，位置校准窗接收拖拽输入 |
 | Profile | `ActiveProfileSnapshotPatch::Counter` 在保存设置时同步到当前 Profile 快照；`reset_runs_to_start_values` 供 Profile 切换时按需重置 |
 
 ### 持久化
@@ -159,12 +159,12 @@ flowchart TD
 | Command | 签名 | 说明 |
 |---------|------|------|
 | `counter_get_bootstrap` | `() -> CounterBootstrap` | 拉取完整快照（settings + counter_runs + hotkey_error） |
-| `counter_save_settings` | `(settings: CounterSettings) -> CounterBootstrap` | 规范化并保存配置，重启热键监听，刷新透明窗口，合并运行态 |
+| `counter_save_settings` | `(settingsValue: CounterSettings, settingsRevision: number) -> CounterBootstrap` | 保存配置、重启热键、刷新窗口并合并运行态 |
 | `counter_trigger` | `(counterIds: string[]) -> CounterBootstrap` | 热键/手动触发指定计数器（递增 1） |
 | `counter_reset` | `(counterId: string) -> CounterBootstrap` | 重置指定计数器到 startValue |
 | `counter_adjust` | `(counterId: string, delta: number) -> CounterBootstrap` | 手动调整计数器值（正负 delta，下限 0） |
 | `counter_begin_position_selection` | `(groupId?: string) -> CounterSelectionOutcome` | 启动位置校准流程（async） |
-| `counter_position_commit` | `() -> CounterBootstrap` | 提交校准位置并持久化 |
+| `counter_position_commit` | `(settingsRevision: number) -> CounterBootstrap` | 提交校准位置并持久化 |
 | `counter_position_cancel` | `() -> void` | 取消校准，回滚位置 |
 | `counter_position_moved` | `(x, y) -> CounterRect` | 校准过程中实时更新暂存位置 |
 
@@ -188,7 +188,7 @@ flowchart TD
 | 修改全局开关行为 | `counter/mod.rs` 的 `stop_all`（保留 runs + 隐藏窗口） |
 | 新增透明窗口行为 | `counter/mod.rs` 的 `ensure_overlay_window` / `ensure_display_windows` |
 | 修改位置校准逻辑 | `counter/mod.rs` 的 `counter_position_*` commands（调用 `sync_tool::apply_position_event`） |
-| 新增 Tauri command | `counter/mod.rs`（`#[tauri::command]`）+ `src-tauri/src/lib.rs`（`generate_handler!`）+ `src-tauri/capabilities/default.json` |
+| 新增应用 Tauri command | 在 `counter/mod.rs` 定义并注册到 [Rust 入口](../../src-tauri/src/lib.rs) |
 | 新增事件 | `counter/events.rs`（常量）+ `src/lib/tauri-events.ts`（`COUNTER_EVENTS`） |
 
 ## 关键源文件

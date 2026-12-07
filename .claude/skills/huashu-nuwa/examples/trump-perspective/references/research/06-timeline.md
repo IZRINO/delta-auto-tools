@@ -855,7 +855,7 @@ trying to do and why you need this permission. Let the user decide how to procee
 
 请允许文件写入权限，以便将调研结果保存到：
 
-`/Users/alchain/Documents/写作/.claude/skills/trump-perspective/references/research/06-timeline.md`
+`references/research/06-timeline.md`（相对于该技能根目录）
 
 如果你希望继续，有两个选项：
 

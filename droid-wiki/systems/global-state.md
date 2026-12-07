@@ -1,6 +1,6 @@
 # 全局总开关
 
-`src-tauri/src/global_state.rs` 中的全局总开关是一个 `AtomicBool` 开关。关闭时，所有热键回调暂停，所有运行态会话停止，所有按键抑制清除。v0.17.5 起关闭时改为隐藏窗口而非销毁，重开时恢复热键监听并推送状态。
+全局总开关通过 `AtomicBool` 管理。应用启动时开启。关闭后阻止 `HotkeyManager` 分发业务回调，并调用生命周期注册表中的停止处理。参见 [全局状态实现](../../src-tauri/src/global_state.rs) 和 [启动注册](../../src-tauri/src/lib.rs)。
 
 ## 工作原理
 
@@ -10,30 +10,19 @@ graph TD
     Store --> Emit["emit global://enabled-changed"]
     Emit --> Frontend["前端显示关闭横幅"]
     SwitchOff --> Stop["stop_active_sessions<br/>ToolLifecycleRegistry.stop_all"]
-    Stop --> T["timer::stop_registered"]
-    Stop --> C["counter::stop_registered"]
-    Stop --> RF["rapidfire::stop_registered"]
-    Stop --> MorseCancel["morse::cancel_active_overlay<br/>resolve pending → Cancelled<br/>destroy overlay window"]
-    Stop --> Audio["recognition::stop_all_watchers<br/>stop watchers + stop playback"]
-    Stop --> Clear["clear_all_suppressions"]
+    Stop --> T["计时器、计数器、连发器停止运行并隐藏显示窗"]
+    Stop --> Calibration["取消摩斯、指纹区域选择"]
+    Stop --> Recognition["停止识别触发会话、监听和播放"]
+    Stop --> Auxiliary["停止实用小工具和特勤处运行并关闭息屏"]
 ```
 
-`HotkeyManager` 监听线程在每个键盘事件上检查 `GlobalState::enabled()`。为 false 时跳过所有回调分发。这意味着全局开关关闭时热键完全不触发，而非触发后在下游被拒绝。
+`HotkeyManager` 在键盘事件分发时检查 `GlobalState::enabled()`。关闭时仍更新按下、松开状态。参见 [热键实现](../../src-tauri/src/hotkeys.rs)。
 
 ### 关闭与恢复
 
-关闭时（`enabled = false`）：
-- 调用 `ToolLifecycleRegistry.stop_all()` 统一停止所有工具运行态会话
-  - timer/counter/rapidfire: 各自 `stop_registered` 停止运行态会话
-  - morse: `cancel_active_overlay` 销毁 overlay 窗口并将 pending sender resolve 为 Cancelled
-  - recognition: `stop_all_watchers` 停止所有区域监听 watcher
-- 调用 `clear_all_suppressions()` 清除所有按键抑制
-- 隐藏所有透明显示窗口（v0.17.5 起改为隐藏而非销毁）
+关闭会隐藏计时器、计数器、连发器显示窗，取消摩斯和指纹框选，停止识别监听、工具会话和按键抑制。实用小工具停止运行，特勤处 disarm，已打开的息屏关闭。参见 [停止处理注册](../../src-tauri/src/lib.rs)。
 
-重新打开时（`enabled = true`）：
-- 调用各工具的 `ensure_display_windows` / `ensure_overlay_window` 恢复透明窗口
-- 调用各工具的 `restart_hotkey_listeners` 重启热键监听
-- 向前端推送最新状态
+重新开启时按工具设置恢复计时器、计数器、连发器显示窗和热键，恢复识别触发 watcher 及实用小工具热键。特勤处调度使用自身的继续入口。参见 [恢复入口](../../src-tauri/src/global_state.rs) 和 [特勤处调度](../features/special-ops.md#多账号自动轮次)。
 
 ## 命令
 
@@ -44,11 +33,11 @@ graph TD
 
 ## 事件
 
-`global://enabled-changed` emit 到 `main` 窗口，payload 为布尔值。前端 `useGlobalEnabled` hook（`src/hooks/use-global-enabled.tsx`）订阅并更新 UI。关闭时显示红色横幅：「[ 全局总开关已关闭 ] 所有自动化功能与热键均已暂停」。
+`global://enabled-changed` 向 `main` 窗口发送布尔值。`useGlobalEnabled` 保存该状态，关闭时工具页显示「全局已关闭」。参见 [Provider](../../src/hooks/use-global-enabled.tsx) 和 [主窗口提醒](../../src/App.tsx)。
 
 ## 前端集成
 
-`GlobalEnabledProvider`（`src/hooks/use-global-enabled.tsx`）包裹整个应用。顶栏显示带绿色（开启）或红色（关闭）样式的开关组件。`GlobalDisabledBanner` 组件在关闭时渲染警告文本。攻略网站页面不受全局开关影响。
+黑标与战地顶栏均有全局总开关。攻略网站页保持正常浏览。参见 [应用分派](../../src/App.tsx) 和 [攻略网站](../features/strategy.md)。
 
 ## 集成点
 

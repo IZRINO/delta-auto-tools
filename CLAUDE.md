@@ -4,8 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Delta Auto Tools — Tauri 2 + React 19 + TypeScript + Vite + Bun + Rust 桌面工具，面向《三角洲行动》玩家。原生能力包括 Morse
-摩斯识别、计时器、计数器、连发器、识别触发、息屏；识别触发支持快捷键单次/按住持续、多参考图区域匹配、多区域识色，截图/NCC 通过全局 `Semaphore(2)` 调度到 `spawn_blocking`，旧 watcher generation 不得继续触发效果；前端 reducer、CardEditor、overlay 分模块维护。外加攻略网站工作台。
+Delta Auto Tools 是面向《三角洲行动》玩家的 Windows 桌面工具，使用 Tauri 2、React 19、TypeScript、Vite、Bun 与 Rust。原生工具包括特勤处、摩斯密码、指纹密码、实用小工具、计时器、计数器、连发器、识别触发及息屏。识别触发支持快捷键单次或按住持续、多参考图区域匹配和多区域识色。截图和 NCC 通过全局 `Semaphore(2)` 调度到 `spawn_blocking`。重启 watcher 后，旧 generation 不再触发效果。前端另有攻略网站工作台。
 
 ## Commands
 
@@ -35,7 +34,7 @@ cargo test --manifest-path src-tauri/Cargo.toml    # Rust 单元测试
 
 ## Wiki 文档优先 (droid-wiki/)
 
-`droid-wiki/` 是项目自维护的结构化文档（36 个页面），覆盖项目概览、系统架构、各功能模块、底层系统、开发流程、约定、配置参考和发布流程。**当不确定某模块如何工作、某约定是什么、某流程怎么走时，优先查阅 `droid-wiki/` 下的对应文档，不要凭记忆猜测。**
+`droid-wiki/` 覆盖架构、功能、底层系统、开发和发布。页数及顺序见 [Wiki 元数据](droid-wiki/.wiki-meta.json)。查找模块或约定时先读对应页面，再核对源码。
 
 文档结构：
 
@@ -116,9 +115,7 @@ After modifying code, run `codegraph sync` to refresh the index — no need to s
 
 `index.html` → `src/main.tsx` → `src/App.tsx`
 
-App.tsx 无路由库，通过 `useState<ToolId>` 切换工具页。Overlay/display/position 模式通过 `?mode=` 查询参数分支进入（
-`overlay`、`timer-display`、`timer-position`、`counter-display`、`counter-position`、`rapidfire-display`、`rapidfire-position`
-），不可用路由替代。
+`App.tsx` 通过 `useState<ToolId>` 切换工具页。叠加窗通过 `?mode=` 进入，模式以[窗口模式列表](src/lib/overlay-windows.ts#L1)为准。
 
 ### 页面组件模式
 
@@ -140,9 +137,13 @@ App.tsx 无路由库，通过 `useState<ToolId>` 切换工具页。Overlay/displ
 - **运行态事件**：Timer/Counter/Rapidfire 的 `state-changed` 只用于 settings/结构变化；`runs-changed` 只携带运行态。工作台将 runs 与 Bootstrap/Form 分开存储，禁止 tick/count 触发表单转换。
 - **原生 shell 检测**：`useNativeShell()` 检查 `__TAURI_INTERNALS__`，浏览器预览模式下禁用所有原生命令
 
+Profile 配置保存及切换通过 `SettingsCoordinator` 校验 revision。`ToolSettingsSnapshot` 包含 `morse`、`timer`、`counter`、`rapidfire`、`recognition`、`specialOps`、`practicalTools`。指纹密码、息屏和主题独立保存。特勤处快照仅保存校准图片路径。[快照类型](src-tauri/src/profile/types.rs#L22) · [应用流程](src-tauri/src/profile/apply.rs#L22)
+
 ### 特勤处联网利润筛选
 
-`special_ops` 的 `profitFilter` 独立保存全局开关、截止时间、规则与审计；子弹目标只引用稳定 `profitRuleId`。规则资格、查询 generation、查询节奏和 active round 目标均是进程内状态，历史审计不能在重启后直接触发兑换。查询窗口从每日兑换时间持续到利润截止时间，节奏为立即、5 分钟、5 分钟、50 分钟；KKRB 正常响应时只能使用 KKRB，整体失败才允许无 IPC 权限的 Moligod 隐藏 WebView 备用。未达标、目标缺失与来源失败不记当天失败，截止后绕过利润 gate。round 在资源启动前冻结并消费当代资格；启动回滚必须撤销同一 generation，避免遗留 `ActiveRound`。`consume_for_round` 只把 `qualifiedRuleIds` 取到 `consumedRuleIds` 暂存，`rollback_failed_round_start` 必须原样放回并转 `WaitingNextQuery`，禁止 `reset_runtime` 清空：freeze 已 consume 后启动失败多是操作提示窗加载超时这类瞬时故障，1 秒后就重试，烧掉当天资格会让重试的 gate 变空 -> 子弹被整个滤掉 -> 当天只跑制作然后关游戏、再也不兑换。清空只允许发生在 `end_active_round`（轮次真正结束）。任何返回 `SpecialOpsBootstrap` 的写入命令都必须同时返回权威 `ProfitRuntimeSnapshot`。
+`special_ops` 的 `profitFilter` 保存全局开关、截止时间、规则与审计，子弹目标引用稳定的 `profitRuleId`。常规规则资格、查询 generation、查询节奏和 active round 目标在进程内保存。查询窗口从每日兑换时间持续到利润截止时间，节奏为立即、5 分钟、5 分钟、50 分钟。KKRB 整体失败时使用无 IPC 权限的 Moligod 隐藏 WebView 备用。截止后按 `cutoffState` 保存的账号与目标资格执行。[利润 gate](src-tauri/src/special_ops/mod.rs#L1497)
+
+round 在资源启动前冻结并消费当前 generation 的资格。`consume_for_round` 将 `qualifiedRuleIds` 暂存到 `consumedRuleIds`。`rollback_failed_round_start` 回滚同一 generation，将资格原样放回并转 `WaitingNextQuery`，供瞬时启动故障后的重试使用。`end_active_round` 清理本轮资格。返回 `SpecialOpsBootstrap` 的写入命令同时返回当前 `ProfitRuntimeSnapshot`。
 
 取消 ≠ 清空。`cancel_in_flight`（内部 `cancel_runtime`）bump generation + `notify_waiters` + 清节奏，但**保留** `qualifiedRuleIds` / `consumedRuleIds` / `currentSessionRuleIds` / `activeRoundTargets`，且 `ActiveRound` 相位不降级（降级会让 `rollback_failed_round_start` / `end_active_round` 匹配不到相位 -> 暂存资格永久悬空）。`invalidate`（内部 `reset_runtime`）才连当天资格一起清。默认用 `cancel_in_flight`：导航失败、人工判定、一键恢复、settings autosave、`set_paused` 双向、scheduler 暂停、资源释放、审计保存失败都只是让 in-flight 查询作废，「当天哪些规则达标」没有失效。`invalidate` 只留给身份真的没了：切 Profile、应用关闭、利润查询配置本身被改。`sync_window` 同构分流——换天 `reset_runtime(Disabled)`，仅 `settingsRevision` 前进只 `cancel_runtime`，`paused` 分支只取消并用 `!matches!(phase, Paused | ActiveRound)` 去重；`begin_query` / `begin_cutoff_query` 一致。`with_expected_revision_change` 让每次 settings 写入都 bump revision，把 revision 当身份变化 -> 任何 autosave / 人工判定 / 一键恢复都清资格 -> `profit_gate_for_round` 拿到 `Qualified(∅)` -> 利润 gate 下的子弹目标全被滤掉，达标也不提前兑换且无报错。`special_ops_save_settings` 必须用 `profit_query_identity_changed` 分流，只比较 `profitFilter.enabled` / `cutoffTime` / `rules` / `dailyExchangeTime` 四项查询输入；审计与 `cutoffState` 是查询产物，延迟、点击点、账号顺序与查询无关。达标必须**立刻**兑换：`build_round_plan_with_profit` 必须用带快照的 `build_schedule_with_profit_runtime`，`profit_gate_for_round` 的 `ProfitRuntimeSnapshot` 要经 `freeze_round_run` 透传到 planner。投影只在拿到 `qualifiedRuleIds` 时才把达标子弹提到「现在」；无快照会退到 `WaitingQuery` 排到 `cutoffAtMs` -> `is_due` 恒 false -> 空计划 -> `EMPTY_ROUND_PLAN_ERROR` 被 `is_transient_round_launch_error` 判成瞬时故障只 warn + `RetryAfter(30s)` -> poll（带快照）说该启动、freeze（无快照）算出空计划，每 30 秒对拆一次直到截止时间才兑换，全程无报错。
 
@@ -154,7 +155,19 @@ App.tsx 无路由库，通过 `useState<ToolId>` 切换工具页。Overlay/displ
 
 ### 特勤处自动暂停与任务栏顺序
 
-自动暂停必须写 `SpecialOpsSettings.pausedReason` 并在页头展示，否则用户看到的是无原因的静默停摆。`special_ops_set_paused` 两个方向都清空该字段；`special_ops_save_settings` 强制沿用进程内 `paused` / `pausedReason`，前端草稿不得回滚运行态。scheduler 晚醒判定只用 poll 成功返回的 `nowMs`；启动到期轮次的空计划、暂停中、总开关关闭、试运行未清理、revision 陈旧经 `is_transient_round_launch_error` 分流为 `RetryAfter(30s)`，不得全局暂停。空计划文案必须用常量 `EMPTY_ROUND_PLAN_ERROR` 同时供 `freeze_round_run` 抛出与 `TRANSIENT` 列表匹配，禁止两处各写字面量：漂移后分流失配 -> 利润达标当天被全局暂停吞掉，而暂停又让 `sync_window` 走 `paused` 分支 `reset_runtime` 清空 `qualifiedRuleIds` -> 当天不再兑换且原因不可见。轮次切换关闭游戏（导航超时后、账号失败后、会话结束）失败只记 warn 并继续本轮，禁止全局暂停：登录先强杀游戏直到进程没了，立刻强杀 WeGame 两轮：杀掉则启动 WeGame，还在则聚焦已有窗口继续登录。上一个号结束后等 15 秒再跑下一个号。转场关游戏发结束信号后不等待退出（ACE 上 WaitForSingleObject 会无视超时，死等会卡死整轮）；扫描卡死 5 秒放弃。登录 StopGame / StopWeGame 按路径直接 TerminateProcess，不 Alt+F4。查询被拒仍按文件名杀。强杀前启用 SeDebugPrivilege，失败忽略。不等待退出。只有 `stop_for_pause` 的 `PauseRequested` 路径保留 `round.closeGame`，且暂停原因先落盘 -> 进程错误文本不进 `pausedReason`。交易行窗口内制作台优先：进 `market.entry` 之前若已有到期制作立即让位；循环内只让位给入口后新到期的制作（`latest_due_craft_at_ms()` 取 `max` 与基线比较）。循环内禁止回到 `next_craft_at_ms()` 式的「全部制作取 min 且 `<= now` 就让位」，否则仍排在交易行后面的队列任务会让每买一件就退出换号 -> 配置购买次数永远停在 1。让位时点击 `game.specialOps` 从交易行/大厅进四制作台；同账号保持会话，跨账号才关游戏切号。`market.price` OCR/截图失败按未识别页累计。连续三页失败把该账号交易行插到剩余到期任务队尾重试一次（插在远期 lookahead 之前）；队尾补偿仍失败则写入 `priceRetryAtMs = now + 1h` 并标记 `PriceRecognitionFailed` 供展示，planner 只在冷却结束且窗口仍开时再次到期，新一轮仍走「三页失败→队尾重试」。循环直到交易行窗口结束。禁止升级成系统暂停。一键恢复清冷却并放回 `Pending`。购买按钮识别与点击分离：识别用 `craft.purchase` / `ammo.purchase`（RecognitionRegion），点击用 `craft.purchaseClick` / `ammo.purchaseClick`（ClickPoint，由对应识别区域作 `guardAnyOf` 守卫），映射集中在 `click_target_key()`；冻结配置缺点击点时回落识别区域，preflight 负责要求补校准。所有点击路径都必须走 `click_target_key()`（含 `click_unverified`），否则同一目标经旁路点击时静默落回识别区域。制作购买点击用 `click_unverified("craft.purchase", true, _)`：三条到达该点击的路径（首次 `wait_ready`、命中 Fill 后 `wait_ready`、命中 Purchase 后 `wait_button`）都已确认过同一张模板，`click()` 内层 `verify` 会紧接着重复一次双采样，每次白付一个 `SAMPLE_INTERVAL`（400ms）却拿不到新信息。补齐/购买 3 次判定仓库不足的流程不变。`timelineTasks` 按执行顺序返回：到期任务按 `account.order` 分桶在前，未到期任务按时间在后且保留账号顺序作次键。交易行**全局**排最后：非交易行业务（制作 / 子弹 / 限时商品）按账号顺序合并成每账号一桶，交易行独立成桶并整体追加在全部非交易行桶之后（账号 1 特勤处 → 账号 2 特勤处 → 账号 1 交易行）。禁止在分桶后再按 `(account_order, scheduled_at_ms)` 整体重排，那会把交易行桶塞回它自己账号后面 -> 账号 1 交易行插到账号 2 之前。无其他账号非交易行任务时两桶相邻且同账号，`can_chain_follow_up` 保持会话 -> 不重新登录。冻结缓存键必须是 `FrozenRoundAccountKey = (String, i64, bool)`，第三位是「是否交易行桶」：两者 `scheduledAtMs` 都分钟对齐（子弹取每日兑换时间、交易行取窗口起点），撞同一分钟时二元组相同 -> `collect()` 只留后插入的交易行桶 -> 非交易行桶拿到 `craft: []` / `ammo: None`，制作与子弹被静默跳过。当前周期的限时商品任务**检查完即出栏**：`build_timeline_tasks` 只有 `Pending` 状态才进入任务栏，`NoHighValue` / `HighValue` / `Failed` 任意终态立刻出栏。出栏后 planner 的 `limited_supply_due`（同样只认换周期或 `Pending`）也匹配不到 -> 本周期不可重跑。两侧 gate 同源，禁止放宽任一侧接受终态。重跑只由 `special_ops_recheck_limited_supply` 人工触发（复位 `LimitedSupplyAccountState` 到 `Pending`，保留 `cycleId`）；两个入口均在账号人工校正面板 `CorrectionLimitedSupply`：未确认 `HighValue` 时显示"已查看高价值商品"按钮，四种终态全显示"重新检查"按钮。任务栏不再渲染 `limitedOutcome` 结果行或"已查看高价值商品"按钮。`compare_samples` 判定 `HighValue` 要求两次采样的命中区域集合**完全相等**且该区域两次命中的目标颜色相同：取交集非空就判定会把命中抖动（1,3 -> 3）算成一致，只读第二次颜色会把跨色命中算成稳定，两者都是误报高价值。采样必须是滑动窗口（比对失败时 `previous = Some(sample)` 而不是 `take()`），切成互不相交的对会让一次抖动毁掉整对。`limitedSupply.researchDelayMs` 必须真正接到 `LimitedRunConfig.enter_delay` 并在 `wait_ready` **之前**消费：点完 `ammo.researchDepartment` 立刻采样时 `limited.ready` 会在上一页连续命中放行 -> 识色跑在错误页面、两次同样「稳定」-> 800ms 内写下高价值，表现为只点到研发部门就关游戏并标记发现高价值。`market.backToEntry`（校准名「返回大厅列表点击点」）只在同账号桶真的有子弹或限时商品任务时点（`!task.ammo_target_ids.is_empty() || task.limited_supply_cycle_id.is_some()`），用于从部门页退回大厅列表；交易行流程开头无条件点会把已在大厅的界面带进别的面板。`restore_account_state` 必须把当天 `Running` / `PriceRecognitionFailed` / `WindowClosed` 的交易行放回 `Pending`（`Completed` 与其他日期不动，购买次数已花掉）：任务栏对当天已买满次数的 `Completed | WindowClosed` 直接 `continue`，而 planner 依赖该任务栏任务 -> 一次 `WindowClosed` 让交易行当天永久消失 -> 一键恢复后点「继续」不再跑交易行。交易行任务栏必须渲染 `已购买 N/M · <状态>`（`marketCompletedCount` / `marketTargetCount` / `marketStatus` 后端一直在下发），否则上调购买次数后任务栏毫无变化 -> 用户以为配置没生效。当天两个终态（`Completed` / `WindowClosed`）的出栏都必须对购买次数敏感——`completedCount >= purchaseCount` 才出栏，次数从 1 调到 3 时任务立刻回栏继续买；planner 的 `market_purchase_due` 因此不再筛状态白名单，只看 `completedCount < purchaseCount`，与任务栏严格互补（planner 更严 -> 「任务栏有任务、点继续却不执行」）。例外：当天 `PriceRecognitionFailed` 任务栏保留、planner 跳过直到一键恢复，避免 OCR 失败空转或升级成系统暂停。`WindowClosed` 只在 `minute >= windowEndMinute` 时写入而 `is_current` 蕴含窗口开着，所以当天能看见它只有「窗口结束时间被人为延后」一种情形，那正是应该继续买的场景。
+自动暂停原因写入 `SpecialOpsSettings.pausedReason`，页头展示该字段。`special_ops_set_paused` 更新手动暂停态时清除旧原因，`special_ops_save_settings` 沿用当前运行态。scheduler 晚醒判定使用 poll 成功返回的 `nowMs`。空计划、暂停中、总开关关闭、试运行未清理、revision 陈旧在 `is_transient_round_launch_error` 分流到 `RetryAfter(30s)`，其中空计划共用 `EMPTY_ROUND_PLAN_ERROR` 常量。
+
+轮次转场关闭游戏失败记 warn 并继续。登录先按完整路径关闭游戏与 WeGame，WeGame 两轮后仍在则聚焦已有窗口。进程查询被拒时按文件名兜底，结束进程前尝试启用 `SeDebugPrivilege`。跨账号转场等待 15 秒。手动暂停路径先落盘，再尝试关闭游戏，失败记 `round.closeGame`。
+
+`timelineTasks` 先投影已到期账号桶，再按时间投影未到期任务，未到期同时间以账号顺序为次键。轮次将交易行桶追加在全部非交易行桶之后。同账号相邻非交易行与交易行任务可共享会话。`FrozenRoundAccountKey = (String, i64, bool)` 的第三位区分交易行桶，避免同账号、同毫秒的两桶冻结配置互相覆盖。
+
+交易行进入前已有到期制作就让位。首次购买前及后续循环通过 `latest_due_craft_at_ms()` 比对入口基线，仅让位给此后新到期的任务。让位点击 `game.specialOps`，同账号继续用当前会话。`market.backToEntry` 用于从军需处部门页退回大厅列表，执行条件以传入任务的子弹目标和限时商品周期字段为准。连续三页 `market.price` OCR 或截图失败时，到剩余到期任务队尾补偿一次。补偿仍失败写入 `PriceRecognitionFailed` 及 `priceRetryAtMs`，冷却一小时后窗口仍开即可重试。当天一键恢复清冷却并重开待处理状态，保留已购次数。
+
+交易行任务栏显示 `已购买 N/M · <状态>`。`Completed` 或 `WindowClosed` 在完成配置次数后出栏。若将次数上调至未买满且交易时段仍打开，任务回栏。对窗口、冷却和次数的判断以 `market_purchase_due` 为准。
+
+限时商品仅新周期或 `Pending` 可自动执行。未确认 `HighValue` 作为提醒保留在任务栏，提供「已查看高价值商品」按钮。账号人工校正面板 `CorrectionLimitedSupply` 也提供确认入口，并可用「重新检查」将当前 `cycleId` 对应结果复位到 `Pending`。`limitedSupply.researchDelayMs` 在进入研发部门后、`limited.ready` 采样前执行。就绪后先 `A → D` 复位。`compare_samples` 以滑动窗口检查相邻样本，要求区域、颜色和识图结果一致。
+
+购买按钮识别用 `craft.purchase` / `ammo.purchase`，点击用 `craft.purchaseClick` / `ammo.purchaseClick`，并以对应识别区域作 `guardAnyOf` 守卫。点击路径共用 `click_target_key()`，冻结配置缺点击点时回落识别区域。制作购买使用 `click_unverified`，复用当前分支已确认的双采样结果。
 
 ### Overlay 窗口系统
 
@@ -171,16 +184,19 @@ App.tsx 无路由库，通过 `useState<ToolId>` 切换工具页。Overlay/displ
 | tool_base    | `src-tauri/src/tool_base.rs`    | 工具模块共享泛型基座：ToolLogic trait、ToolState<T>、ToolStateInner<T>、get_bootstrap<T>                      |
 | global_state | `src-tauri/src/global_state.rs` | 全局总开关（GlobalState）与 enabled-changed 事件                                                          |
 | morse        | `src-tauri/src/morse/`          | 屏幕截取→二值化→轮廓检测→摩斯解码→自动输入；overlay 多步骤框选会话；MorseState = ToolState<MorseLogic>                      |
-| fingerprint  | `src-tauri/src/fingerprint/`    | 名条 NCC 定人、九宫格计数定档、档案指纹匹配后按序点击；FingerprintState = ToolState<FingerprintLogic>                      |
+| fingerprint  | `src-tauri/src/fingerprint/`    | 名条 OCR 认人，失败回退图库匹配。九宫格计数定档，经 NCC 匹配档案指纹并按序点击。`FingerprintState = ToolState<FingerprintLogic>` |
 | timer        | `src-tauri/src/timer/`          | 多计时器，250ms tick 循环，透明窗口；TimerState 包装 ToolState<TimerLogic>                                     |
 | counter      | `src-tauri/src/counter/`        | 多计数器，透明窗口，运行态通过单 writer 线程 50ms latest-wins 合并持久化；CounterState 包装 ToolState<CounterLogic>          |
 | rapidfire    | `src-tauri/src/rapidfire/`      | 按住触发键连发，每 session 独立 OS worker 线程，count 事件共享 60Hz budget；RapidfireState = ToolState<RapidfireLogic>  |
 | recognition  | `src-tauri/src/recognition/`    | 快捷键单次/按住持续、多参考图区域匹配、多区域识色三种触发来源；执行音频、按键、点击效果                                      |
+| special_ops  | `src-tauri/src/special_ops/`    | 特勤处多账号调度、校准、WeGame 登录、游戏内制作和军需处、交易行任务 |
+| practical_tools | `src-tauri/src/practical_tools/` | 自动全自动及爆破下包进度 |
+| privacy_screen | `src-tauri/src/privacy_screen.rs` · `src-tauri/src/wgc_capture.rs` | Win32 息屏遮罩与 WGC 透视截屏 |
 | hotkeys      | `src-tauri/src/hotkeys.rs`      | 全局共享 willhook 键盘钩子，scope 注册，普通/hold 两种绑定，跨 scope 冲突检测（ConflictPolicy）                           |
 | about        | `src-tauri/src/about/`          | 关于面板（版本/协议/依赖致谢）+ Tauri 官方更新器（check/download_and_install），进度事件 `about://update-progress`        |
 | strategy     | `src/components/app/strategy-page.tsx` | 主窗口内嵌 `strategy-content` 子 WebView，不使用 Rust command 或 HTTP 抓取层                         |
 
-新增 Tauri command 必须注册到 `src-tauri/src/lib.rs` 的 `generate_handler![]`，并在实际调用窗口的 capability 中保留所需最小权限：`default.json`（main）、`overlays.json`（本地叠加窗）、`strategy.json`（remote Strategy WebView）。禁止恢复 `*:default` 宽权限或 `csp: null`。
+新增应用命令注册到 `src-tauri/src/lib.rs` 的 `generate_handler![]`。新增 Tauri core 或 plugin 前端调用时，在对应窗口 capability 增加精确权限。`default.json` 用于主窗口，`overlays.json` 用于本地叠加窗。`strategy.json` 与 `special-ops-profit.json` 分别匹配攻略与利润查询 WebView，两者权限列表为空。应用命令 ACL 与 CSP 约束以 [AGENTS.md](AGENTS.md#tauri-command-注册)为准。
 
 ### 更新器（Tauri Updater）
 
@@ -267,9 +283,7 @@ Cargo 解析更新，也应一并提交。
 
 ### 生成 latest.json
 
-构建成功后必须运行 `scripts/generate-latest-json.ps1`，从 `*-setup.exe.sig` 签名文件生成
-`src-tauri/target/release/bundle/latest.json`。**这是 Tauri 官方更新器运行时拉取的清单文件**；不生成且不上传到 Release
-会导致应用内「检查更新」失败（错误：Could not fetch a valid release JSON from the remote）。
+正式版构建成功后，用 `pwsh -File ./scripts/generate-latest-json.ps1` 生成 `src-tauri/target/release/bundle/latest.json`。脚本从当前版本的 `.exe.sig` 读取签名，更新器从正式版 Release 读取清单。参见[发布指南](droid-wiki/deployment.md#latestjson)。
 
 ### 发布 Commit
 
@@ -292,14 +306,7 @@ git push origin v<version>
 
 ### 网络与代理
 
-`git push` 或 `gh release` 等操作访问 GitHub 时，如遇连接重置或超时（`Recv failure` / `Failed to connect`），可在命令前设置本地代理环境变量：
-
-```bash
-set HTTP_PROXY=http://127.0.0.1:7897&& set HTTPS_PROXY=http://127.0.0.1:7897&& git push origin master v<version>
-set HTTP_PROXY=http://127.0.0.1:7897&& set HTTPS_PROXY=http://127.0.0.1:7897&& gh release create ...
-```
-
-> **注意**：`&&` 前不要有空格，否则 Windows `set` 会将尾部空格带入变量值导致 `Unsupported proxy syntax` 错误。
+GitHub 连接重置或超时时，确认本机代理地址，在当前 PowerShell 会话设置 `HTTP_PROXY`、`HTTPS_PROXY` 后重试。
 
 ### GitHub Release + 3 个资产上传
 
