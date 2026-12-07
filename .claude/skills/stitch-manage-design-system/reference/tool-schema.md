@@ -17,7 +17,7 @@ This is the first step in creating a design system from a markdown file.
 ```bash
 python3 <SKILL_DIR>/scripts/upload_to_stitch.py \
   --project-id <PROJECT_ID> \
-  --file-path ./.stitch/DESIGN.md \
+  --file-path /path/to/DESIGN.md \
   --api-key <API_KEY>
 ```
 

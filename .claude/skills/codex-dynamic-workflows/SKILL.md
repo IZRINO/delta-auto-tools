@@ -64,7 +64,7 @@ When using this skill:
 For teams that already draft Pi-style workflow scripts, use the static adapter:
 
 ```bash
-python3 ./path/to/codex-dynamic-workflows/scripts/codex_workflow.py workflow.js --root .workflow
+python3 /path/to/codex-dynamic-workflows/scripts/codex_workflow.py workflow.js --root .workflow
 ```
 
 It validates literal `meta`, `phase()`, and `agent()` calls, rejects obvious nondeterminism, and converts agent calls
@@ -90,7 +90,7 @@ Prefer creating a local run directory:
 Scaffold it with:
 
 ```bash
-python3 ./path/to/codex-dynamic-workflows/scripts/new_workflow.py "Task title"
+python3 /path/to/codex-dynamic-workflows/scripts/new_workflow.py "Task title"
 ```
 
 Keep `plan.md` human-readable. Use `state.json` for packet IDs, approval state, status, and verification evidence. Use
@@ -221,7 +221,7 @@ Resolve conflicts explicitly. If packets disagree, inspect authoritative sources
 Use:
 
 ```bash
-python3 ./path/to/codex-dynamic-workflows/scripts/collect_results.py .workflow/<slug> --output .workflow/<slug>/integration.md
+python3 /path/to/codex-dynamic-workflows/scripts/collect_results.py .workflow/<slug> --output .workflow/<slug>/integration.md
 ```
 
 `collect_results.py` groups the packet result sections above into an integration
@@ -244,7 +244,7 @@ Run the narrowest reliable checks first, then broaden as risk warrants:
 Use:
 
 ```bash
-python3 ./path/to/codex-dynamic-workflows/scripts/verify_workflow.py .workflow/<slug>
+python3 /path/to/codex-dynamic-workflows/scripts/verify_workflow.py .workflow/<slug>
 ```
 
 This verifies required files, required directories, JSON readability, known
@@ -254,7 +254,7 @@ known status values, and valid relative `results/*.md` paths.
 For final fan-in, prefer:
 
 ```bash
-python3 ./path/to/codex-dynamic-workflows/scripts/verify_workflow.py .workflow/<slug> --require-all-results
+python3 /path/to/codex-dynamic-workflows/scripts/verify_workflow.py .workflow/<slug> --require-all-results
 ```
 
 Report skipped checks honestly. Do not treat a workflow as complete until evidence proves the original success criteria.

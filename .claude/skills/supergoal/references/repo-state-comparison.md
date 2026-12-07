@@ -79,10 +79,9 @@ bash <run-root>/repo-state.sh deliverable "$(baseline)" "<path>"
 ### Per-phase cleanliness check
 
 ```
-added_lines_file="$(mktemp)"
-bash <run-root>/repo-state.sh added-lines "$(baseline)" > "$added_lines_file"
-grep -cE 'console\.log|console\.error' "$added_lines_file"   # JS/TS debug prints (adjust per stack)
-grep -cE '\b(TODO|FIXME|XXX)\b'        "$added_lines_file"   # session TODO/FIXME added
+bash <run-root>/repo-state.sh added-lines "$(baseline)" > /tmp/sg-added
+grep -cE 'console\.log|console\.error' /tmp/sg-added   # JS/TS debug prints (adjust per stack)
+grep -cE '\b(TODO|FIXME|XXX)\b'        /tmp/sg-added   # session TODO/FIXME added
 # dead imports: inspect added import lines for usage in their file
 ```
 

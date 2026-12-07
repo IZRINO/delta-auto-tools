@@ -2,7 +2,7 @@
 
 ## Goal
 
-Create a public, installable `codex-dynamic-workflows` repository that faithfully adapts the
+Create a public, installable `codex-dynamic-workflows` repository in `/Users/oldwinter` that faithfully adapts the
 fan-out/fan-in workflow ideas from `Michaelliv/pi-dynamic-workflows` into a Codex skill package.
 
 ## Success Criteria

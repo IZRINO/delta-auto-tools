@@ -21,7 +21,7 @@ npx skills@latest add oldwinter/codex-dynamic-workflows -g -y
 Or install from a local checkout:
 
 ```bash
-npx skills@latest add ./codex-dynamic-workflows -g -y
+npx skills@latest add /Users/oldwinter/codex-dynamic-workflows -g -y
 ```
 
 For a project-level install, run the same command inside the target project without `-g`.
@@ -126,8 +126,7 @@ recognized workflow artifact.
 
 ```bash
 python3 -m unittest discover -s tests
-work_dir="$(mktemp -d)"
-python3 scripts/codex_workflow.py examples/inspect-project.workflow.js --root "$work_dir" --force
+python3 scripts/codex_workflow.py examples/inspect-project.workflow.js --root /tmp/codex-workflow-adapter-smoke --force
 ```
 
 The tests exercise scaffold, verification, and integration helper behavior against temporary workflow directories.

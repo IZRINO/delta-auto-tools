@@ -111,13 +111,13 @@ Once the rule matches the example code correctly, search the actual codebase:
 **For simple pattern searches:**
 
 ```bash
-ast-grep run --pattern 'console.log($ARG)' --lang javascript .
+ast-grep run --pattern 'console.log($ARG)' --lang javascript /path/to/project
 ```
 
 **For complex rule-based searches:**
 
 ```bash
-ast-grep scan --rule my_rule.yml .
+ast-grep scan --rule my_rule.yml /path/to/project
 ```
 
 **For inline rules (without creating files):**
@@ -126,7 +126,7 @@ ast-grep scan --rule my_rule.yml .
 ast-grep scan --inline-rules "id: my-rule
 language: javascript
 rule:
-  pattern: \$PATTERN" .
+  pattern: \$PATTERN" /path/to/project
 ```
 
 ## ast-grep CLI Commands
@@ -193,7 +193,7 @@ Simple pattern-based search for single AST node matches:
 ast-grep run --pattern 'console.log($ARG)' --lang javascript .
 
 # Search specific files
-ast-grep run --pattern 'class $NAME' --lang python .
+ast-grep run --pattern 'class $NAME' --lang python /path/to/project
 
 # JSON output for programmatic use
 ast-grep run --pattern 'function $NAME($$$)' --lang javascript --json .
@@ -211,7 +211,7 @@ YAML rule-based search for complex structural queries:
 
 ```bash
 # With rule file
-ast-grep scan --rule my_rule.yml .
+ast-grep scan --rule my_rule.yml /path/to/project
 
 # With inline rules
 ast-grep scan --inline-rules "id: find-async
@@ -220,10 +220,10 @@ rule:
   kind: function_declaration
   has:
     pattern: await \$EXPR
-    stopBy: end" .
+    stopBy: end" /path/to/project
 
 # JSON output
-ast-grep scan --rule my_rule.yml --json .
+ast-grep scan --rule my_rule.yml --json /path/to/project
 ```
 
 **When to use:**
@@ -304,7 +304,7 @@ rule:
     - kind: function_declaration
     - has:
         pattern: await \$EXPR
-        stopBy: end" .
+        stopBy: end" /path/to/project
 ```
 
 ### Find Code Inside Specific Contexts
@@ -318,7 +318,7 @@ rule:
   pattern: console.log(\$\$\$)
   inside:
     kind: method_definition
-    stopBy: end" .
+    stopBy: end" /path/to/project
 ```
 
 ### Find Code Missing Expected Patterns
@@ -337,7 +337,7 @@ rule:
     - not:
         has:
           pattern: try { \$\$\$ } catch (\$E) { \$\$\$ }
-          stopBy: end" .
+          stopBy: end" /path/to/project
 ```
 
 ## Resources

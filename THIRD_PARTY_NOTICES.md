@@ -4,7 +4,7 @@
 
 ## 内置指纹锁图库
 
-内置图库包含 9 人的指纹锁纹路图，取自声明采用 GPL-3.0 的 Binbin-miao/DeltaForcePwdTool。纹路图截自《三角洲行动》局内指纹锁，游戏素材的版权归游戏发行方。本项目打包的这批图只含纹路。启动时程序向用户图库的空槽补入这些图。[来源仓库](https://github.com/Binbin-miao/DeltaForcePwdTool) · [资源来源记录](src-tauri/resources/fingerprint/SOURCE.txt) · [打包配置](src-tauri/tauri.conf.json#L39)
+内置图库包含 9 人的指纹锁纹路图，取自声明采用 GPL-3.0 的 Binbin-miao/DeltaForcePwdTool。纹路图截自《三角洲行动》局内指纹锁，游戏素材的版权归游戏发行方。本项目打包的这批图只含纹路。启动时程序向用户图库的空槽补入这些图。[来源仓库](https://github.com/Binbin-miao/DeltaForcePwdTool) · [资源来源记录](src-tauri/resources/fingerprint/SOURCE.txt) · [打包配置](src-tauri/tauri.conf.json#L41-L43)
 
 ## 前端、图标和字体
 
@@ -21,6 +21,8 @@
 | `chromakit-react`、`culori`、`sonner` | MIT | [ChromaKit](https://github.com/garrettsiegel/chromakit) · [Culori](https://github.com/Evercoder/culori) · [Sonner](https://github.com/emilkowalski/sonner) |
 | Vite、Vitest | MIT | [Vite](https://github.com/vitejs/vite) · [Vitest](https://github.com/vitest-dev/vitest) |
 | TypeScript | Apache-2.0 | [TypeScript](https://github.com/microsoft/TypeScript) |
+
+This project uses icons from Remix Icon (https://remixicon.com), licensed under the Remix Icon License v1.0.
 
 ## Rust 原生依赖
 

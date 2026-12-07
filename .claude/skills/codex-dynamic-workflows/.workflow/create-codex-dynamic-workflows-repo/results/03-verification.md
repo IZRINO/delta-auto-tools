@@ -10,8 +10,8 @@ passed.
   results.
 - `python3 scripts/codex_workflow.py examples/inspect-project.workflow.js --json` passed and extracted 2 phases plus 2
   agent packets.
-- `python3 scripts/codex_workflow.py examples/inspect-project.workflow.js --root "$work_dir"`
-  passed and generated packet files in the temporary `codex-workflow-adapter-smoke` directory.
+- `python3 scripts/codex_workflow.py examples/inspect-project.workflow.js --root /tmp/codex-workflow-adapter-smoke`
+  passed and generated packet files.
 - `python3 -m unittest discover -s tests` passed after adapter coverage was added: 5 tests.
 
 Verification:

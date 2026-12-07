@@ -65,7 +65,12 @@ async function check(mermaidDir) {
     for (const name of names) {
         for (let dir = dirname(name); dir !== "." && !dirs.has(slash(dir)); dir = dirname(dir)) dirs.add(slash(dir));
     }
-    const docs = names.filter((name) => /\.md$/i.test(name) && !name.startsWith("docs/superpowers/") && existsSync(resolve(root, name)));
+    const excludedDocPrefixes = ["docs/superpowers/", ".agents/skills/", ".claude/skills/", ".factory/skills/"];
+    const docs = names.filter((name) =>
+        /\.md$/i.test(name)
+        && !excludedDocPrefixes.some((prefix) => name.startsWith(prefix))
+        && existsSync(resolve(root, name))
+    );
     const issues = [];
     const diagrams = [];
     const headingCache = new Map();

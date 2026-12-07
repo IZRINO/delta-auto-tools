@@ -14,7 +14,7 @@ Accepted:
 - Pi package metadata declares MIT, but no root `LICENSE` was found in the cloned reference. This repo avoids copying Pi
   runtime code and includes attribution in `NOTICE.md`.
   Verification:
-- Reference repos cloned to `pi-dynamic-workflows-ref` and `dannymac-skills-ref` within the temporary directory.
+- Reference repos cloned to `/tmp/pi-dynamic-workflows-ref` and `/tmp/dannymac-skills-ref`.
 
 ## 02 Execution
 
@@ -47,8 +47,8 @@ passed.
   results.
 - `python3 scripts/codex_workflow.py examples/inspect-project.workflow.js --json` passed and extracted 2 phases plus 2
   agent packets.
-- `python3 scripts/codex_workflow.py examples/inspect-project.workflow.js --root "$work_dir"`
-  passed and generated packet files in the temporary `codex-workflow-adapter-smoke` directory.
+- `python3 scripts/codex_workflow.py examples/inspect-project.workflow.js --root /tmp/codex-workflow-adapter-smoke`
+  passed and generated packet files.
 - `python3 -m unittest discover -s tests` passed after adapter coverage was added: 5 tests.
   Verification:
 - `gh repo view oldwinter/codex-dynamic-workflows --json nameWithOwner,visibility,url,defaultBranchRef,pushedAt`
